@@ -1,0 +1,9 @@
+node_modules/
+out/
+previews/
+work/
+public/video/ep/*
+!public/video/ep/.gitkeep
+*.log
+.DS_Store
+__pycache__/

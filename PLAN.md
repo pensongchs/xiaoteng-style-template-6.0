@@ -1,0 +1,437 @@
+# 小滕风格模板6.0 · 规划与约束（先规划、后渲染）
+
+由「运镜动效独立测试 v3.1」定版而来。16:9 · 1920×1080 · 30fps，房产科普 / 买房决策类视频。AI 执行规则以 `SKILL.md` 为准（硬规则），本文件是细则。模板里的文案、数字、地图底图都是示例；署名口号走 `src/brand.ts`，不写死账号名和城市名。
+
+## 一、硬约束（写在分镜数据里，`npm run plan:check` 渲染前秒级检查，不过不渲染）
+
+1. **一台虚拟摄像机**：舞台 = `perspective 2200` + 世界层。摄像机只变换世界层（x, y, s, rx, ry, z），z 先平移再旋转。元素只做自身入场或状态切换，背景视差由摄像机推导。
+2. **运镜要有目的**（每个非漂移关键帧写 `why`，检查强制）：推近 = 强调 `emph`，拉远 = 总结 `sum`，平移 = 并列 `par`，穿越 = 转场 `cross`。推近写成 sum、拉远写成 emph 都会报错。
+3. **急推慢落**：`push` = quint-out，≤ 30 帧，到点精确、无过冲。`dive`（cubic-in）只用于穿越。
+4. **落定不晃**：保持段摄像机值恒定。只允许 `drift` 单向慢移（缩放 ≤ 3%、旋转 ≤ 3°、Z ≤ 80px），同一属性方向不能反。画面永不完全静止。
+5. **不闪、不回弹**：透明度在 [0,1] 内，同一轨道两次方向改变间隔 ≥ 20 帧。成片另跑 `check:flicker` 逐帧亮度检查。
+6. **安全区**：焦点框投影后落在 x∈[64,1856]、y∈[48,960]，960 以下留给字幕。
+7. **字幕**：单行，≤ 24 字，40px，bottom 44，`#F5F8FC`；v3 起按短语节奏出现、关键词金色、磨砂胶囊垫底（见第八节）。串联时由外层统一出字幕，在衔接中点切换，不会两条叠在一起。
+8. **翻牌顺序**（`FLIP_SEQ`）：按「地段 → 户型 → 总价 → 月供」的因果顺序翻，卡序严格递增，同轴（Y）同向，节奏均匀（每 30 帧一张，每次 22 帧），不重叠。
+9. **数字卡**：图 + 数组合（实景图或示意图配一个核心数字），不做两面都是数字的卡。
+10. **背景**：模板不内置视频素材。每期按文案逐句提取画面关键词，用 `tools/fetch_bg.sh` 现搜现下 Pexels / Pixabay 的 1080p+ 免费可商用素材，预处理成轻虚化轻压暗（gblur σ10 + 调色），由编排器分配；同一素材每期最多用 2 次且不相邻，规则见「十」。组件单独预览时用色调渐变底。地图镜头用实景卫星底。整体亮度比 v3 提高约 20%。
+11. **串联样片**（`src/plan/reel.ts`）：总长 45–60 秒；每个衔接都有类型，没有硬切；expand / cross / gather 必须带焦点（上一镜的元素），expand 必须带元素框；重叠 10–20 帧；不能连续两次用同一种衔接；下一镜可以 `trim` 掉开头，衔接时关键元素已经在画面里，不会接进空镜。
+12. **组件数**：META ≥ 40，每个组件都要有分镜数据。
+
+## 二、配色（有质感的深色渐变，颜色只在描边、数字、小面积上提亮）
+
+| 色调 | 用在哪里 | 强调色 |
+|---|---|---|
+| 墨蓝 navy / 深蓝 deep | 通用信息卡、问题面 | 冰蓝 `#9CC4FF` |
+| 黑金 gold | 结论、选中项、金句 | 香槟金 `#E2C285` |
+| 暖橙 ember | 月供、走势、首付 | `#F08A4B` |
+| 青绿 teal | 正向：通过、可达、楼龄 | `#3FC8B0` |
+| 酒红 wine | 风险：超线、税费、划掉 | `#B5475F` |
+
+## 三、组件清单（65 个：v2 的 42 个 + v3 新增 23 个房产元素，每个都是独立可复用组件；`src/mg/`、`src/pe/`、`src/scenes/`，注册表 `src/registry.tsx`）
+
+**卡片类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 01 | FactorTrio | 三因素竖卡阵 | 并列 3 个因素，依次高亮，第 3 张翻转揭晓 | `S1-ThreeFactors` |
+| 02 | Carousel | 三卡轮播翻转 | 多个要点逐个讲，前后翻转交接 | `S7-Carousel` |
+| 03 | FlipSequence | 按序翻牌 | 按因果顺序翻开结论（顺序在 plan 定义并检查） | `MG12-FlipSequence` |
+| 04 | CardStack | 堆叠摊牌 | 一叠候选房源摊开比较 | `MG13-CardStack` |
+| 05 | Drawer | 抽屉详情 | 主卡下拉出细节参数 | `MG14-Drawer` |
+| 06 | FoldOpen | 折页展开 | 二选一话题，翻开成左右两页 | `MG15-FoldOpen` |
+| 07 | CardSplit | 一拆三 | 总数拆成构成部分 | `MG16-CardSplit` |
+| 08 | FlipCompare | 图数翻转对比 | 看起来 vs 实际上（两面都是图+数） | `S5-FlipCompare` |
+
+**数据类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 09 | PerspectiveDataCard | 透视飞入数据卡 | 一个关键比例/经验线 | `S4-DataCard` |
+| 10 | ImageNumber | 图片+数字卡 | 实景图配一个核心数字 | `MG17-ImageNumber` |
+| 11 | BarCompare | 双房对比条 | A/B 两套多指标对比 | `MG18-BarCompare` |
+| 12 | RingGauge | 环形仪表 | 占比 + 警戒线 | `MG19-RingGauge` |
+| 13 | MortgageCalc | 月供计算器 | 贷款×年限×利率 → 月供 | `MG20-MortgageCalc` |
+| 14 | PriceTrend | 价格走势 | 历年房价，镜头跟随光点 | `MG21-PriceTrend` |
+| 15 | TaxBreakdown | 税费拆分条 | 税费明细堆叠 | `MG22-TaxBreakdown` |
+| 16 | DonutSplit | 构成环 | 首付/商贷/公积金构成 | `MG23-DonutSplit` |
+| 17 | RankList | 板块排行 | Top N 排行并锁定目标行 | `MG24-RankList` |
+| 18 | DrillDown | 面板下钻 | 宏观面板 → 锁定一块 → 立体展开 | `S9-DrillDown` |
+| 19 | Converge | 焦点汇聚 | 人口/资金向中心聚集 | `S10-Converge` |
+
+**地图类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 20 | MetroFlow | 地铁流光 | 卫星底+地铁线流光、节点脉冲、拖尾 | `MG25-MetroFlow` |
+| 21 | Isochrone | 通勤等时圈 | 15/30/45 分钟可达范围 | `MG26-Isochrone` |
+| 22 | DistrictHighlight | 板块高亮 | 多板块里锁定一个 | `MG27-DistrictHighlight` |
+| 23 | POIPop | 配套点亮 | 学校/医院/商场依次点亮 | `MG28-POIPop` |
+| 24 | SchoolZone | 学区范围 | 划片范围内外判断 | `MG29-SchoolZone` |
+| 25 | RouteCompare | 路线对比 | 驾车 vs 地铁通勤时间 | `MG30-RouteCompare` |
+
+**文字类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 26 | WordToImage | 字变图 | 关键词推近穿过，变成对应图 | `S2-WordToMap` |
+| 27 | KeywordZoom | 关键词推近 | 一句话里推近重点词 | `S3-FocusZoom` |
+| 28 | HighlightStrike | 划掉与划重点 | 纠正误区：划掉旧说法、高亮新说法 | `MG31-HighlightStrike` |
+| 29 | TagPop | 标签环绕 | 实景图四周弹出卖点标签 | `MG32-TagPop` |
+| 30 | QuoteCard | 金句卡 | 段落结论/金句 | `MG33-QuoteCard` |
+
+**转场类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 31 | ThroughCard | 穿卡转场 | 推进卡内图片，铺满接下一段 | `S6a-ThroughCard` |
+| 32 | CardToGrid | 卡阵回拉 | 单卡拉远成卡阵一员 | `S6b-CardToGrid` |
+| 33 | LightSweep | 扫光换图 | 光带扫过，图从 A 换到 B | `MG34-LightSweep` |
+| 34 | MaskWipe | 柔边擦除 | 斜向柔边遮罩换图 | `MG35-MaskWipe` |
+| 35 | IrisReveal | 节点展开 | 地图节点圆形展开成实景 | `MG36-IrisReveal` |
+| 36 | SplitSlide | 分屏推开 | 上一张一分为二推开，露出下一张 | `MG37-SplitSlide` |
+
+**结构类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 37 | Timeline3D | 3D 时间轴 | 步骤/流程沿色带前飞 | `S8-Timeline3D` |
+| 38 | Checklist | 清单打勾 | 逐项核对 | `MG38-Checklist` |
+| 39 | ProsConsScale | 优缺点天平 | 利弊权衡 | `MG39-ProsConsScale` |
+| 40 | DecisionTree | 决策树 | 条件判断一路走到结论 | `MG40-DecisionTree` |
+| 41 | FloorSection | 楼层剖面 | 高中低区对比，锁定楼层 | `MG41-FloorSection` |
+| 42 | VsSplit | 左右 VS | 两类房子三项对比 | `MG42-VsSplit` |
+
+**房产元素类**
+
+| # | 组件 | 中文名 | 用途 | 分镜 id |
+|---|---|---|---|---|
+| 43 | DownPayment | 首付资金柱 | 目标首付线 vs 现有存款，缺口实体化 | `PE01-DownPayment` |
+| 44 | LoanInterest | 贷款本息 | 本金/利息堆叠 + 360 期刻度 | `PE02-LoanInterest` |
+| 45 | MonthlyCalendar | 月供日历 | 12 个月逐格点亮，累计年还款 | `PE03-MonthlyCalendar` |
+| 46 | RateDial | 利率表盘 | 利率指针变化 → 月供滚动差额 | `PE04-RateDial` |
+| 47 | TransitHub | 交通配套圈 | 500m/1km/2km 圈 + 站点步行时间 | `PE05-TransitHub` |
+| 48 | UsableArea | 得房率 | 建筑面积收缩到套内，公摊斜纹 | `PE06-UsableArea` |
+| 49 | SchoolLink | 学区对口链 | 小区 → 对口小学 → 对口初中 | `PE07-SchoolLink` |
+| 50 | PropertyMgmt | 物业评分 | 星级 + 物业费 + 服务项打勾 | `PE08-PropertyMgmt` |
+| 51 | BuildingSpacing | 楼间距日照 | 剖面 + 冬至太阳光线 + 遮挡楼层 | `PE09-BuildingSpacing` |
+| 52 | SunWind | 采光通风 | 户型图上太阳轨迹 + 穿堂风流线 | `PE10-SunWind` |
+| 53 | Commercial | 商业配套 | 5/10/15 分钟生活圈逐层点亮 | `PE11-Commercial` |
+| 54 | ViewScape | 景观视野 | 楼层升高，窗外遮挡下沉露出景观 | `PE12-ViewScape` |
+| 55 | DensityGreen | 容积率绿化率 | 地块俯视：楼栋长高 + 绿地铺开 | `PE13-DensityGreen` |
+| 56 | ParkingRatio | 车位比 | 住户 vs 车位，缺口标红 | `PE14-ParkingRatio` |
+| 57 | AgeTenure | 楼龄产权 | 70 年产权条：已用 vs 剩余 | `PE15-AgeTenure` |
+| 58 | FlowPath | 户型动线 | 交叉动线 vs 顺畅动线，光点走一遍 | `PE16-FlowPath` |
+| 59 | ElevatorRatio | 梯户比 | 电梯井轿厢运行 + 户门 | `PE17-ElevatorRatio` |
+| 60 | Orientation | 朝向 | 罗盘指针 + 朝向排序 | `PE18-Orientation` |
+| 61 | Nimby | 嫌恶设施 | 卫星底 + 风险源警示圈和距离 | `PE19-Nimby` |
+| 62 | UnitVsTotal | 单价vs总价 | 单价×面积=总价，两套对算 | `PE20-UnitVsTotal` |
+| 63 | TransactionFlow | 交易流程 | 六步节点，光点逐站推进 | `PE21-TransactionFlow` |
+| 64 | RentSaleRatio | 租售比 | 年租金÷总价 vs 房贷利率 | `PE22-RentSaleRatio` |
+| 65 | CommuteDistance | 通勤距离 | 两点距离 + 时钟扫过 + 方式对比 | `PE23-CommuteDistance` |
+
+## 四、问题 → 组件组合映射表
+
+做哪类问题，就从这里拿组合。示例文案围绕同一套房：滨江二期 3 室 89㎡ 16/28 层，320 万。
+
+| 买房问题 | 推荐组合（按出场顺序） | 衔接 | 说明 |
+|---|---|---|---|
+| 这套房值不值得买 | Checklist → MetroFlow → RouteCompare → POIPop → TagPop → ImageNumber → FloorSection → PriceTrend → CardSplit → MortgageCalc → RingGauge → ProsConsScale → QuoteCard | expand / cross / gather / pan 交替 | 即串联样片 |
+| 选楼层 | 片头 → FloorSection → BuildingSpacing → SunWind → ViewScape → ElevatorRatio → PropertyMgmt → Nimby → Orientation → 结论卡 | 由编排器按文案自动定 | 即自动编排样片 B |
+| 学区 | DistrictHighlight → SchoolZone → SchoolLink（对口链） → HighlightStrike（「离得近 ≠ 划片内」） | cross → expand → pan | 先板块，再划片内外，再查对口 |
+| 通勤交通 | WordToImage（交通） → MetroFlow → TransitHub → Isochrone → CommuteDistance → RouteCompare | cross → expand → pan | 线路流光 + 站点距离 + 等时圈 + 方式对比 |
+| 户型 | IrisReveal → TagPop → UsableArea（得房率） → FlowPath（动线） → Orientation（朝向） | expand → pan | 先看实景，再拆面积、动线、朝向 |
+| 采光 / 噪音 | SunWind → BuildingSpacing → LightSweep（临街 → 内侧） → Nimby（高架/垃圾站） | expand → cross | 日照、间距、噪音源 |
+| 新房 vs 二手 | FoldOpen → VsSplit → TaxBreakdown（二手税费） → MaskWipe → ProsConsScale | expand → pan | 折页开题，左右 VS 细比 |
+| 首付不够怎么办 | 片头 → DownPayment → DonutSplit → RateDial → UsableArea → UnitVsTotal → MonthlyCalendar → LoanInterest → RingGauge → 结论卡 | 由编排器按文案自动定 | 即自动编排样片 A |
+| 贷款 / 月供 / 利率 | CardSplit → MortgageCalc → RateDial → LoanInterest → MonthlyCalendar → RingGauge | expand → pan → gather | 从总价拆到月供，再判断压不压得住 |
+| 税费 | CardSplit（税费卡） → TaxBreakdown → DonutSplit → QuoteCard | expand → cross | 拆分条 + 构成环 |
+| 小区品质 | DensityGreen（容积率/绿化率） → ParkingRatio → PropertyMgmt → Commercial（生活圈） | pan → pan → expand | 小区四项硬指标 |
+| 楼龄 / 产权 | AgeTenure → ImageNumber → LoanInterest（房龄影响贷款） | expand → cross | 剩余年限 + 贷款年限 |
+| 买房是否划算（投资） | RentSaleRatio → PriceTrend → UnitVsTotal → QuoteCard | cross → pan → gather | 租金回报 vs 利率 |
+| 板块对比 | RankList → DistrictHighlight → BarCompare → PriceTrend → DrillDown | cross → pan | 排行锁定 → 地图定位 → 多指标比 |
+| 买房步骤 / 交易流程 | Timeline3D → TransactionFlow → Checklist → DecisionTree | cross → expand | 时间轴前飞，六步流程逐站推进 |
+| 看哪几套候选 | CardStack → Drawer → FlipSequence → VsSplit | expand → cross | 摊牌 → 抽出细节 → 按序翻结论 |
+| 城市 / 人口流入 | Converge → DrillDown → PriceTrend → QuoteCard | gather → cross | 焦点汇聚讲人口和资金 |
+| 首付怎么凑 | DonutSplit → CardSplit → MortgageCalc → Checklist | gather → expand | 构成环 + 拆分卡 |
+| 误区纠正（单价便宜 ≠ 划算） | HighlightStrike → KeywordZoom → BarCompare → QuoteCard | cross → gather | 划掉旧说法，推近新重点 |
+
+## 五、串联样片「这套房值不值得买」（v2，已换新字幕）（46.8s，13 段）
+
+清单 →（从「地段」一行展开）地铁流光 →（穿过小区节点）路线对比 →（收回小区）配套点亮 →（横移，并列）户型标签 →（实景图展开）楼龄卡 →（穿过楼的照片）楼层剖面 →（聚到 16 层）价格走势 →（穿过走势末端光点）总价卡 →（「贷款」卡展开）月供计算器 →（聚到月供结果）收入占比仪表 →（横移）优缺点天平 →（聚到支点）结论「值得买，但月供要压到 35% 以内」。
+
+
+## 六、运镜与转场语法（v3） + 自动编排器（`src/plan/compose.ts`）
+
+**运镜语法（镜头内）**：推近 = 强调（emph）；拉远 = 总结（sum）；平移 = 并列（par）；穿越 = 转场（cross）。急推 ≤ 30 帧，落定后只允许单向漂移。plan:check 强制每个非漂移关键帧写目的、方向与目的一致。
+
+**转场语法（镜头之间，由文案开头的关系词决定）**
+
+| 文案关系词 | 关系 | 转场 | 画面含义 |
+|---|---|---|---|
+| 具体 / 算一下 / 细看 / 拆开 / 比如 | detail（总→分） | expand | 从上一镜的关键元素框展开铺满 |
+| 第一招 / 其次 / 再看 / 另外 / 同时 | parallel（并列） | pan | 镜头横移，上一镜让位 |
+| 但 / 注意 / 还要避开 / 不过 | turn（转折） | cross | 穿过上一镜焦点推进 |
+| 所以 / 总之 / 结论 / 记住 | summary（分→总） | gather | 聚到上一镜焦点，结论金句卡从这一点长出 |
+| 无关系词 | next | cross | 默认穿越 |
+
+**编排步骤**：
+1. 文案按段落切开，每段 1–2 行字幕，段内用「 / 」分行。
+2. 用关键词词典给每段挑组件，同一组件一条片只用一次。「所以」段自动生成结论金句卡，文字取冒号后面的内容。
+3. 按关系词定转场。锚点取上一镜的出场元素，没写锚点表的就取最后一个焦点框。
+4. 每个组件按进场裁剪表跳过开头空帧，保证衔接时关键元素已经在画面里。
+5. 字幕在衔接中点到镜头末尾之间按字数分配时长。
+
+**静态检查（plan:check 第 8 项）**：
+- 转场必须符合语法；
+- 锚点在上一镜画面内；
+- 每行字幕 ≤ 24 字，读速 ≤ 8 字/秒（数字按 1.5 字算）；
+- 组件不重复；
+- 同一种衔接不连用 3 次；
+- 总长 30–60s；
+- 字幕胶囊不压组件（所有焦点框下沿 ≤ 960）。
+
+**两条自动编排样片（编排器实际输出）**
+
+**A-首付不够怎么办**（33.9s，片头 5s + 9 段）
+
+| # | 文案 | 关系 | 衔接 | 组件 |
+|---|---|---|---|---|
+| 1 | 320 万的房子，首付三成要 96 万 ／ 手里只有 66 万，还差 30 万 | next | cross | PE01-DownPayment |
+| 2 | 第一招：公积金组合贷 ／ 首付不变，月供更低 | parallel | pan | MG23-DonutSplit |
+| 3 | 具体算一下：利率降 0.5% ／ 每月少还 618 元 | detail | expand | PE04-RateDial |
+| 4 | 第二招：换小一点的户型 ／ 看得房率，别被建筑面积骗了 | parallel | pan | PE06-UsableArea |
+| 5 | 第三招：降总价，不降单价 ／ 单价低，不等于总价低 | parallel | pan | PE20-UnitVsTotal |
+| 6 | 但月供要算清：一年就是 11.5 万 | turn | cross | PE03-MonthlyCalendar |
+| 7 | 具体看利息：30 年要多还约 120 万 | detail | expand | PE02-LoanInterest |
+| 8 | 细看占比：月供占收入 38%，超了安全线 | detail | expand | MG19-RingGauge |
+| 9 | 所以：首付不够，先算月供再出手 | summary | gather | MG33-QuoteCard（结论） |
+
+**B-选楼层避坑**（36.9s，片头 5s + 9 段）
+
+| # | 文案 | 关系 | 衔接 | 组件 |
+|---|---|---|---|---|
+| 1 | 30 层的楼，先分高中低三个区 | next | cross | MG41-FloorSection |
+| 2 | 具体看低层：楼间距不够，前排会挡光 | detail | expand | PE09-BuildingSpacing |
+| 3 | 其次看采光通风，南北通透最好 | parallel | pan | PE10-SunWind |
+| 4 | 再看高层：景观视野一下打开 | parallel | pan | PE12-ViewScape |
+| 5 | 细看梯户比：两梯四户，等梯不超 2 分钟 | detail | expand | PE17-ElevatorRatio |
+| 6 | 同时看物业：高层靠电梯，维护要跟上 | parallel | pan | PE08-PropertyMgmt |
+| 7 | 还要避开嫌恶设施：高架、垃圾站 | turn | cross | PE19-Nimby |
+| 8 | 另外看朝向：朝南最好，西晒要躲 | parallel | pan | PE18-Orientation |
+| 9 | 所以：中高区、无遮挡，最稳 | summary | gather | MG33-QuoteCard（结论） |
+
+## 七、一镜到底片头（v3）（`src/intro/Intro.tsx`，`src/plan/intro.ts`）
+
+5 秒，全程一台摄像机、不剪：
+1. 0–8 帧静置。
+2. 8–72 帧沿 Z 轴前飞 3600px，穿过和主题相关的关键词卡和数字（如 96 万、首付三成、月供 9566），光尘按深度分布。透明度和虚化都由摄像机深度推导，经过镜头前淡出，不和标题挤在一起。
+3. 72–96 帧急推落在标题上（强调）。
+4. 96–124 帧慢漂，同时金线展开，英文副标浮现，扫光从左到右过一遍。
+5. 124–150 帧穿过标题的金色关键字（cross）。
+6. 正片第一镜用 cross 从同一点接入，片头和正片之间没有切点。
+
+标题质感：
+- 江城律动宋（Headline）银色金属渐变，主题词用香槟金渐变；
+- 三层投影（高光 + 体积影 + 金色辉光）；
+- 逐字从前方 600px 带虚化落位。
+
+字幕显示文案第一句。两个示例：「首付不够怎么办」（金色「首付」）、「选楼层避坑」（金色「避坑」）。
+
+## 八、字幕规范（v3）（`src/lib/Stage.tsx` → `Subs`，`src/plan/subkeys.ts`）
+
+- **单行**：40px，bottom 44，≤ 24 字。
+- **无标点（v3.1）**：显示文本里不出现中英文标点，规则见「九」。
+- **按节奏**：按逗号、冒号、问号切成短语（切段位置不变，标点本身不显示，段与段之间空一个字宽），按字数依次出现（约 7 字/秒），每个短语 6 帧淡入并上移 8px。只在一段字幕结束时淡出，换行不闪。
+- **关键词金色**：数字加单位（万 / 元 / % / 层 / 年 / 分钟 / ㎡ …）和买房关键词（首付、月供、得房率、楼间距、梯户比……）用香槟金渐变，带细辉光，出现后下方再描一道金色细线。
+- **亮暗底都可读**：字后垫一层磨砂深色胶囊（46% 深底 + 12px 背景模糊 + 金色发丝描边 + 轻投影），文字另加阴影。
+- **不压组件**：胶囊顶边约 y=972，所有组件焦点框下沿 ≤ 960，由 plan:check 保证。
+- 串联时由外层统一出字幕，在衔接中点切换，不会两条叠在一起。
+
+## 九、v3.1 规则：地图路线只走路、过河只走桥；字幕无标点
+
+### 1. 地图路线规则（`src/plan/geo.ts`，plan:check 第 9 项）
+
+- **每张底图都标注水域和桥**：
+  - 卫星底（USGS 匹兹堡）：Allegheny 河整条水域走廊（含 Herrs 岛和后河道）一个多边形，桥 4 座：西南桥、40 街桥、北桥（铁路桥）、东北桥。每座桥都标了两端点，位置对着卫星图上的真桥。
+  - S2 示意路网底：横穿画面的河一个多边形，桥 2 座，就是底图自带的两条南北向道路过河的地方。
+  - PE23 通勤卡片里的示意小地图：一条河加一座桥（卡片局部坐标）。
+- **道路图**：
+  - 西北岸：沿河快速路（Route 28）、山谷路、进城路。
+  - 东南岸：沿河方向和垂直河岸方向的街区网格，另有两条穿过小区的斜街。
+  - 桥是道路图里单独的「桥边」，端点就是桥头。
+- **路线一律由节点序列生成**：卫星底上的路线只写节点名，比如地铁线 `v0 → v1 → v2 → v3 → r6 → [40 街桥] → g0_25 → … → 小区`，折线由道路图换算出来，不允许手写坐标。
+- **检查内容**（几毫秒跑完）：
+  1. 桥两端都在岸上，桥身确实跨水；
+  2. 道路图里的普通道路都不碰水，桥边和标注的桥段重合；
+  3. 每条路线逐段检查：线段和水域相交（端点在水里、中点在水里、或和岸线相交）、又不在桥段上（两端离桥段都不超过 3px）→ 报错；
+  4. 卫星底路线的相邻节点必须是道路图上的边；
+  5. 实际经过的桥要和声明的一致；
+  6. 小区、公司、学校、配套、风险源这些点位不能落在水里。
+  - 已用旧版穿河路线做过反向测试，能报出 3 处错误。
+- **桥上高光**：路线描到桥时，桥面亮起一道香槟金辉光加白色细芯（`BridgeGlow`），亮起后保持不闪。
+- **已修正的组件**：
+  - MG25 地铁流光：三条线都沿街走，金线走 40 街桥，冰蓝线走北桥；
+  - MG28 配套点亮：沿街走到各配套，学校原来落在河里，已挪到岸上；
+  - MG30 路线对比：地铁走 40 街桥，开车绕北桥；
+  - MG27 板块高亮：「城北」不再跨河，「滨江」不再伸进河里；
+  - MG29 学区：学校和划片范围挪到东南岸；
+  - PE19 嫌恶设施：风险源和小区同岸，测距线不过河；
+  - S2 字变图交通：青线和白线改成只从东桥过河，或不过河；
+  - PE23 通勤距离：示意小地图加河和桥，路线沿街上桥；
+  - PE05 交通配套：直线放射改成沿街的直角步行线。
+  - PE11 生活圈是卡片连接线，不是地图路线，没有改。
+
+### 2. 字幕标点规则（`src/plan/subkeys.ts`，plan:check 第 10 项）
+
+- 文案原文里照常写标点，切段逻辑不变：按 ，：？！；。 切成短语，按节奏依次出现。
+- 显示时：
+  - 段内标点（、·「」/ 等）换成空格；
+  - 段与段之间留 0.6em 的空格；
+  - 句末标点直接去掉。
+- 数字里的小数点和千分位不算标点（3.6 万、9,566 元），% 是单位。比例冒号算标点，文案里改成文字，比如「车位比只有 0.8」。
+- 金色关键词、下划光和磨砂胶囊这些样式不变。
+- 检查：159 条字幕逐条取实际显示文本，出现任何 Unicode 标点（\p{P}）就报错。
+
+## 十、背景素材：每期现搜现下（v3.1c，老板要求模板 / skill 不内置基础视频素材）
+
+### 0. 素材搜索指令（老板 t168u，t169u 更正，硬规则）
+
+> `src/plan/bgmap.ts`（文件头注释和 `SEARCH_GUIDE`）、`tools/fetch_bg.sh` / `fetch_bg.mjs`（文件头，运行时也会打印）、README 都放了同一份。
+
+1. **优先级**：
+   - 以城市 / 楼盘航拍为主，占绝大多数：无人机俯拍、天际线、小区、道路车流、江河大桥、夜景；
+   - 其次是无人物的空镜：室内样板间、计算器账单、钥匙、建筑细节；
+   - 钱相关话题（首付、存款、贷款、月供）也用住宅区 / 城市航拍或无人空镜，**不用人数钱这类镜头**。
+2. **硬性禁止**：
+   - 画面里出现外国人 / 非东亚面孔；
+   - **人民币**：纸币、硬币、特写都不行；
+   - **国徽、国旗（含中国国旗）、党政标志**；
+   - **外币可以用**（t169u 更正）；
+   - 明显外国标志尽量避开：外文招牌、外国车牌、教堂等；
+   - 不要水印，不要低清。
+3. **尽量选亚洲 / 中国城市航拍**：
+   - 搜索词带 China / Chinese city / Shanghai / Shenzhen / Chongqing / Changsha aerial 等；
+   - 有人物的镜头只允许东亚面孔，而且不能当主力，每期最多 1 段。
+4. **规格**：≥1920×1080，16:9，时长 ≥8s；同一素材每期最多用 2 次，且不相邻。
+5. **标注**：每条入选素材都要在 `manifest.json` 里记下面这些字段，**看过画面再填**：
+   - 来源 ID；
+   - `desc` 内容描述；
+   - `people` 是否含人物；
+   - `eastAsian` 人物是否东亚（无人物填 null）；
+   - `aerial` 是否城市航拍；
+   - `foreignSigns` 有没有明显外国标志（外文招牌 / 外国车牌 / 教堂；外币不算）；
+   - `has_rmb` 是否含人民币；
+   - `has_national_emblem_or_flag` 是否含国徽 / 国旗 / 党政标志；
+   - `city` 拍摄城市。
+   - API 自动选中的素材会标成 `reviewed:false`，必须有人看过画面、补齐标注后才能用。
+6. **plan:check 第 12 项会报错的情况**：
+   - 标注缺失或没审核；
+   - 有人物但不是东亚面孔；
+   - 标了外国标志；
+   - `has_rmb` 或 `has_national_emblem_or_flag` 为 true 或没标注；
+   - 航拍段数不到 60%；
+   - 有人物的段超过 1 段。
+   - 已验证：故意改坏 manifest 里的 3 处，检查报了 3 条错。
+
+### 1. 原则
+
+- **模板 / skill / 交付包里不放任何视频素材。** 下面这些都不进交付包：
+  - `stock_raw/`、旧的 `public/video/bg_*.mp4`、早期 mixkit / coverr 素材，现在都挪到 `work/测试旧素材库/`，只留着做测试；
+  - 每期下载的原片 `work/stock_raw/<期名>/`；
+  - 每期处理好的背景 `public/video/ep/<期名>/`。
+- `src/plan/bgmap.ts` 只放规则：
+  - `BG_RULES`：文案关键词 → 画面标签候选；
+  - `BG_TAGS`：画面标签 → 搜索词（英文，按优先级排）+ 压暗。
+  - 这里没有固定文件映射。
+- 组件单独预览时没人分配素材，就用按场景配的纯色调渐变底（`Stage` → `TONE_BG`）。卫星底和路网底属于地图底图，不算视频素材，照旧用。
+
+### 2. 每期流程
+
+1. **逐句提取画面关键词**：
+   - 编排器 `compose.ts` 按每段文案命中 `BG_RULES`，得到候选标签，再补组件默认标签 `COMP_BG` 和兜底；
+   - `pickBgs` 在「同一素材最多 2 次、不相邻」的约束下给每段定一个标签，写进 `shot.bg`，素材路径写进 `shot.bgSrc = video/ep/<期名>/<tag>.mp4`。
+2. **生成搜索单**：`bash tools/fetch_bg.sh <期名> --plan` 写出 `work/ep/<期名>/bg_plan.json`，里面有每段文案、命中的关键词、标签、搜索词。AI 可以改搜索词。
+3. **搜索并下载**：`bash tools/fetch_bg.sh <期名>`。每个标签找一条 16:9、≥1920×1080、≥8s 的免费可商用素材，来源按这个顺序取：
+   - `picks` 里手填的素材；
+   - Pexels API，key 从环境变量 `PEXELS_API_KEY` 读；
+   - Pixabay API，key 从 `PIXABAY_API_KEY` 读。
+   - **没有 key 时**：AI 用网页搜索按搜索词在 Pexels / Pixabay 上找，把 `{provider, id, title, author, url}` 填进 `picks` 再跑。
+   - 脚本会用 ffprobe 校验分辨率，不到 1080p 的直接拒收；同一条素材不会被两个标签同时用。
+   - 选素材必须遵守上面「0. 素材搜索指令」。
+4. **处理**：
+   - 原片截成 ≤24s 的 1080p 存到 `work/stock_raw/<期名>/`，下载的大文件随即删掉；
+   - 处理成 `public/video/ep/<期名>/<tag>.mp4`：12s、30fps、1920×1080、gblur σ10、轻压暗；不够 12s 的慢放补足；
+   - 来源写进同目录的 `manifest.json`。
+5. **检查和出图**：先跑 `npm run plan:check`（第 12 项），再出关键帧。背景拼图用 `python3 tools/make_bg_mosaic.py`。
+
+### 3. 规则：同一视频内同一素材最多用 2 次，且不能相邻连用
+
+- 由 `pickBgs()` 保证，`BG_MAX_USE = 2`。
+- **plan:check 第 12 项**检查每期（样片 A、B 和串联样片）：
+  - 每段都要有标签和素材路径；
+  - 同一素材不超过 2 次，相邻两段不同；
+  - 已经跑过 fetch_bg 的期（有 `manifest.json`），素材文件必须齐，缺了就报错。已验证：删掉一个文件，检查会报「素材缺失：keys」。
+  - 还没下载的期只给 ⚠ 提示，提醒渲染前先跑 fetch_bg。
+- 钱相关关键词已经细分到不同标签：
+  - 首付 / 存款 → savings
+  - 公积金 / 贷款 → atm
+  - 月供 / 收入占比 → family
+  - 利率 / 算一下 → calc
+  - 签约 / 交易流程 / 出手 → deal（城市大景航拍，备选 keys）
+  - 交房 / 钥匙 → keys（无人空镜）
+  - 总价 / 单价 → model（新楼盘 / 工地航拍）
+  - 利息 / 价格 → cbd
+  - 除了 calc、room、keys 是无人空镜，其余标签都是航拍搜索词（中国城市优先）。
+
+### 4. 本期样片 A（`A-首付不够怎么办`）现搜结果（按 t168u 指令重搜）
+
+| 标签 | 素材 | 内容 | 类型 | 人物 | 原片 |
+|---|---|---|---|---|---|
+| estate | Pexels #36437265「Chongqing City Skyline Aerial View」 | 重庆江边密集高层住宅与天际线航拍，阴天 | 航拍 | 无 | 3840×2160 · 9.9s |
+| savings | Pexels #30806364「Aerial View of Qingdao Skyline and Coastline」 | 青岛海湾天际线与沿岸住宅航拍，晴天 | 航拍 | 无 | 3840×2160 · 16s |
+| atm | Pexels #18119258「Shenzhen in heavy rain」 | 深圳福田雨天高楼，远处平安金融中心（金融区） | 航拍 | 无 | 3840×2160 · 30.7s |
+| calc | Pexels #7055396「Extreme Close Up Video of Digital Calculator」 | 计算器按键与数字特写，无人 | 无人空镜 | 无 | 3840×2160 · 12.2s |
+| room | Pexels #5644698「An Empty Couch in the Living Room」 | 空客厅沙发、木地板、窗光，样板间感，无人 | 无人空镜 | 无 | 1920×1080 · 20.7s |
+| model | Pexels #31596976「Aerial View of Nanjing Skyline at Xuanwu Lake」 | 南京玄武湖与城市天际线航拍，逆光黄昏（没搜到可用的中国在建工地航拍，用城市楼市大景代替） | 航拍 | 无 | 3840×2160 · 17.2s |
+| family | Pexels #41165814「Breathtaking Aerial View of Shanghai at Night」 | 上海夜景俯拍，高楼与街区万家灯火 | 航拍 | 无 | 3840×2160 · 13.5s |
+| cbd | Pexels #39745341「Aerial View of Chongqing Skyline at Dusk」 | 重庆黄昏城市天际线航拍，楼宇亮灯 | 航拍 | 无 | 3840×2160 · 8.6s |
+| deal | Pexels #39744311「Chongqing's Skyline and Yangtze River View」 | 重庆长江与渝中半岛天际线航拍 | 航拍 | 无 | 3840×2160 · 12.9s |
+
+- 每段用的背景：
+  - 片头：estate，重庆
+  - PE01 首付缺口：savings，青岛
+  - MG23 贷款组成：atm，深圳金融区
+  - PE04 利率表盘：calc，计算器空镜
+  - PE06 得房率：room，空客厅
+  - PE20 单价 vs 总价：model，南京
+  - PE03 月供日历：family，上海夜景
+  - PE02 贷款利息：cbd，重庆黄昏
+  - MG19 月供占比：family，上海夜景
+  - 结论：deal，重庆长江
+- 合计：航拍 8/10 段，有人物 0 段，无外国标志；9 种素材，只有 family 用了 2 次，而且不相邻。
+- **上一版含外国人的素材已经全部换掉**：family、keys、atm、calc 和 savings 存钱罐。
+- 搜过但没要的素材：
+  - 有人物：31401637、4198330（电视画面里有外国人）；
+  - 外文招牌：39746236（WESTIN）；
+  - 欧式钟楼建筑：40206822（大连）；
+  - 不像中国城市：26226502、30987931、31061096、13060174、14134288；
+  - 太短：39202867、16254199。
+- model 没搜到能用的中国在建工地航拍，先用南京城市大景代替。
+- 大小：原片 `work/stock_raw/A-…` 共 139M，处理后的背景 `public/video/ep/A-…` 共 9.5M。
+
+### 5. 提亮约 20%（沿用）
+
+- 视频底的各层压暗约降到原来的 0.6；
+- 暗角从 .62 降到 .46；
+- 卫星底 brightness 1.2；
+- 卡底色调 ×1.2；
+- 底色调到 #0B121D。
+- 画面偏白的素材，在 `BG_TAGS` 里把压暗调高，比如 savings .44、model .42。
+
+## 十一、素材来源
+
+- **卫星底**：USGS The National Map「USGSImageryOnly」瓦片（美国政府作品，公有领域），匹兹堡一带，z16，11×7 张拼接，调成深青夜色（`public/art/satellite.jpg`）。没用 Esri / 谷歌影像，因为有商用授权限制。已确认继续用这套 USGS 免费影像。
+- **视频底**：每期现搜现下，来源是 Pexels / Pixabay，免费可商用、无需署名，每期的出处记在 `public/video/ep/<期名>/manifest.json`。模板不带视频素材。
+- **卡内图片**：本机已有的生成图（只读复制）。路网底图是自绘的（`tools/make_art.py`）。
+- **字体**：从 5.1 只读复制到 `public/fonts/`。
+- 文案和数字都是房产科普示例（224 万、30 年、3.1% → 月供 9566 元，按等额本息算），没有用参考视频的文案。
