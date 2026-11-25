@@ -14,7 +14,9 @@ import {PLANS} from './plans.ts';
 import {MG_PLANS, FLOOR, floorY} from './mg.ts';
 import {PE_PLANS} from './pe.ts';
 import {MG33R, STORY, type Shot, type TransKind} from './reel.ts';
-import {bgCandidates, CITY, epBgSrc, epKey, pickBgs, type Theme} from './bgmap.ts';
+import {bgCandidates, CITY, epBgSrc, epKey, pickBgs, pickScenes, sceneCands, type BgMatch, type Theme} from './bgmap.ts';
+import {hookEnd, pickHook, pickOutro, OUTRO, type Outro} from './script.ts';
+import {mkOutro, outroLen} from './outro.ts';
 import {COMP_BG} from './compbg.ts';
 import {planSfx, type SfxEvent} from './sfx.ts';
 import {autoKw} from './subkeys.ts';
@@ -56,13 +58,23 @@ const ANCHOR: Record<string, Rect> = {
 export const ALL_PLANS: Plan[] = [...PLANS, ...MG_PLANS, MG33R, ...PE_PLANS];
 const byId = Object.fromEntries(ALL_PLANS.map((p) => [p.id, p]));
 export const anchorOf = (p: Plan): Rect => ANCHOR[p.id] ?? p.focus[p.focus.length - 1].rect;
-export type Script = {intro: IntroSpec; introPlan: Plan; paras: string[]};
-export type Composed = {name: string; shots: Shot[]; log: {para: string; id: string; rel: Rel; trans?: TransKind; bg?: string}[]};
+/** v6.0.2：hook = 首屏钩子（从文案摘的原文，≤12 字，见 script.ts）；outro = 署名后的软收尾卡（预告/悬念/回顾，不引导关注）；
+ *  syn = 本期 MG 标签同义词（标签 → 文案原词），bgWhy = 场景匹配率不到 SCENE_MIN 时的说明 */
+export type EpText = {hook?: {text: string; line: number; why?: string}; outro?: Outro & {dur?: number}; syn?: Record<string, string>; bgWhy?: string};
+export type Script = {intro: IntroSpec; introPlan: Plan; paras: string[]} & EpText;
+/** 收尾卡镜头：接在署名句之后，fade 衔接；上一镜多留 OUTRO.fade 帧给淡化（不压最后一句台词） */
+export const outroShot = (o: Outro & {dur?: number}): Shot => ({plan: mkOutro(o.dur), dur: outroLen(o.dur), props: {kind: o.kind, text: o.text, dur: outroLen(o.dur)}, inTrans: {kind: 'fade', len: OUTRO.fade}});
+/** 编排器补齐：没写 hook/outro 时用自动摘取（plan:check 仍要求口播期显式写进计划） */
+export const hookOf = (sc: {hook?: EpText['hook']}, lines: string[], onScreen: number[]) => sc.hook ?? (() => { const c = pickHook(lines, onScreen); return c ? {text: c.text, line: c.line} : undefined; })();
+export const outroOf = (sc: {outro?: EpText['outro']}, lines: string[]): EpText['outro'] => sc.outro ?? pickOutro(lines);
+export type Composed = {name: string; shots: Shot[]; log: {para: string; id: string; rel: Rel; trans?: TransKind; bg?: string}[]; intro: IntroSpec; hook?: EpText['hook']; outro?: EpText['outro']; bgMatch: BgMatch[]; textLines: string[]; hookOn: number[]; planned: {hook: boolean; outro: boolean}};
 export const relOf = (text: string): Rel => REL_RULES.find((r) => r.re.test(text))?.rel ?? 'next';
 const lineFrames = (t: string) => 18 + [...t].length * 4;
 
 export const compose = (name: string, sc: Script): Composed => {
-  const used = new Set<string>(), shots: Shot[] = [{plan: sc.introPlan}], log: Composed['log'] = [];
+  const allLines = [sc.intro.hook, ...sc.paras.flatMap((p) => p.split(' / '))], hook = hookOf(sc, allLines, [0]), outro = outroOf(sc, allLines);
+  const intro: IntroSpec = {...sc.intro, hookCard: hook?.text}, introPlan = hook ? mkIntro(intro, sc.introPlan.duration) : sc.introPlan;
+  const used = new Set<string>(), shots: Shot[] = [{plan: introPlan}], log: Composed['log'] = [];
   let prev: {plan: Plan; anchor: Rect | {x: number; y: number}} = {plan: sc.introPlan, anchor: keyPoint(sc.intro)};
   sc.paras.forEach((para, i) => {
     const lines = para.split(' / '), rel = i === 0 ? 'next' : relOf(para), kind = REL_TRANS[rel];
@@ -87,12 +99,23 @@ export const compose = (name: string, sc: Script): Composed => {
     prev = {plan, anchor: anchorOf(plan)};
   });
   // 背景：每段按文案关键词给候选（再补组件默认主题），统一过「最多 2 次、不相邻」
-  const cands: Theme[][] = [
-    [...bgCandidates(sc.intro.hook + sc.intro.title).filter((t) => CITY.includes(t)), 'cbd'],
-    ...sc.paras.map((para, i) => { const d = COMP_BG[shots[i + 1].plan.id]; return [...bgCandidates(para), ...(d ? [d] : [])]; }),
-  ];
-  pickBgs(cands).forEach((bg, i) => { shots[i].bg = bg; shots[i].bgSrc = epBgSrc(epKey(name), bg); if (i) log[i - 1].bg = bg; });
-  return {name, shots, log};
+  if (outro) shots.push(outroShot(outro));
+  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...sc.paras], shots.map((s) => (s.subs ?? []).flatMap((x) => x.kw ?? [])), !!outro);
+  bgMatch.slice(1, 1 + sc.paras.length).forEach((m, i) => { log[i].bg = shots[i + 1].bg; });
+  return {name, shots, log, intro, hook, outro, bgMatch, textLines: allLines, hookOn: [0], planned: {hook: !!sc.hook, outro: !!sc.outro}};
+};
+/** v6.0.2 背景分配：片头/收尾卡 = 城市航拍；正片每段先按本段 kw、再按全文映射到具体房产场景（SCENE_MAP），再补组件默认主题，最后城市航拍兜底 */
+const assignBgs = (name: string, shots: Shot[], texts: string[], kws: string[][], hasOutro: boolean): BgMatch[] => {
+  const city = (t: string) => ({bg: [...bgCandidates(t).filter((x) => CITY.includes(x)), 'cbd' as Theme, 'skyline' as Theme], m: {by: 'fallback' as const, reason: '片头 / 收尾卡固定用城市航拍'}});
+  const cands = shots.map((s, i) => {
+    if (i === 0) return [city(texts[0])];
+    if (hasOutro && i === shots.length - 1) return [{bg: ['skyline', 'river', 'cbd', 'estate'] as Theme[], m: {by: 'fallback' as const, reason: '片头 / 收尾卡固定用城市航拍'}}];
+    const d = COMP_BG[s.plan.id], c = sceneCands(kws[i] ?? [], texts[i] ?? '');
+    return d ? [...c, {bg: [d], m: {by: 'fallback' as const, reason: `本段没有可用的场景词，用组件默认主题（${d}）`}}] : c;
+  });
+  const out = pickScenes(cands);
+  out.forEach((x, i) => { shots[i].bg = x.bg; shots[i].bgSrc = epBgSrc(epKey(name), x.bg); shots[i].bgMatch = x.m; });
+  return out.map((x) => x.m);
 };
 /** 串联样片也走同一套背景约束（按每段字幕文本选） */
 export const withBgs = (shots: Shot[], ep: string): Shot[] => {
@@ -108,19 +131,23 @@ export type Beat = {at: number; line: number; phrase?: number};
 /** cues：组件内「随台词点亮」——props.cues = 行号（或 [行号, 短语号]）列表，编排器换算成组件自己的帧 props.cueAt（已扣掉进场裁剪和定格）
  *  badges：四段式文案的统一编号角标（如 1/4 新房）——键 = 组号 */
 export type TimedScript = {intro: IntroSpec; introPlan?: Plan; lines: TimedLine[]; groups: number[][]; total: number; audio: string; props?: Record<number, Record<string, unknown>>; beats?: Record<number, Beat>;
-  badges?: Record<number, {n: number; of: number; cn: string}>};
-export type TimedComposed = Composed & {subs: TimedLine[]; total: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]};
+  badges?: Record<number, {n: number; of: number; cn: string}>; sfxPeaks?: Record<string, number>} & EpText;
+/** total = 音频帧数；filmTotal = 成片帧数（音频 + 收尾卡） */
+export type TimedComposed = Composed & {subs: TimedLine[]; total: number; filmTotal: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]; sfxPeaks?: Record<string, number>; syn?: Record<string, string>; bgWhy?: string};
+/** 片头钩子期间（0–hookEnd 帧）屏幕上出现过的字幕行号 */
+export const hookScreenLines = (lines: {from: number; to: number}[]) => lines.map((l, k) => (l.from < hookEnd() && l.to > 0 ? k : -1)).filter((k) => k >= 0);
 export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
   const used = new Set<string>(), log: Composed['log'] = [];
   const paras = sc.groups.slice(1).map((g) => g.map((k) => sc.lines[k].text).join(' / '));
   const rels = paras.map((p, i) => (i === 0 ? 'next' : relOf(p)) as Rel), kinds = rels.map((r) => REL_TRANS[r]), lens = kinds.map((k) => (k === 'cross' ? 16 : 18));
   const B = sc.groups.slice(1).map((g) => sc.lines[g[0]].from);           // 每段首句起点 = 分界
   const st = [0, ...B.map((b, i) => b - lens[i] / 2)];                     // 镜头起点（衔接中点落在分界上）
-  const en = [...B.map((b, i) => b + lens[i] / 2), sc.total];              // 镜头终点
+  const texts = sc.lines.map((l) => l.text), hook = hookOf(sc, texts, hookScreenLines(sc.lines)), outro = outroOf(sc, texts);
+  const en = [...B.map((b, i) => b + lens[i] / 2), sc.total + (outro ? OUTRO.fade : 0)];  // 镜头终点（有收尾卡时最后一镜多留淡化帧，卡片从音频结束处开始）
   // 片头（v6.0.1）：按首组台词长度直接生成 96–120 帧的紧凑片头（不再「5s 片头 + 定格补足」）；首组超过 4s 时仍会补定格，plan:check 第 15 项判不合格 → 首组只放第一句
-  const introDur = en[0], introPlan = mkIntro(sc.intro, introDur), extra = introDur - introPlan.duration;
+  const introDur = en[0], intro: IntroSpec = {...sc.intro, hookCard: hook?.text}, introPlan = mkIntro(intro, introDur), extra = introDur - introPlan.duration;
   const shots: Shot[] = [{plan: introPlan, dur: introDur, ...(extra > 0 ? {hold: {at: IT.fly + IT.push + 4, len: extra}} : {})}];
-  let prev: {anchor: Rect | {x: number; y: number}} = {anchor: keyPoint(sc.intro)};
+  let prev: {anchor: Rect | {x: number; y: number}} = {anchor: keyPoint(intro)};
   paras.forEach((para, i) => {
     const rel = rels[i], kind = kinds[i], len = lens[i];
     let plan: Plan, comp: string | undefined, props: Record<string, unknown> | undefined;
@@ -149,17 +176,17 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
     log.push({para, id: comp ? `${comp}（结论）` : plan.id, rel, trans: kind});
     prev = {anchor: anchorOf(plan)};
   });
-  const cands: Theme[][] = [
-    [...bgCandidates(sc.intro.hook + sc.intro.title).filter((t) => CITY.includes(t)), 'cbd'],
-    ...paras.map((para, i) => { const d = COMP_BG[shots[i + 1].plan.id]; return [...bgCandidates(para), ...(d ? [d] : [])]; }),
-  ];
-  pickBgs(cands).forEach((bg, i) => { shots[i].bg = bg; shots[i].bgSrc = epBgSrc(epKey(name), bg); if (i) log[i - 1].bg = bg; });
-  const {events, dropped} = planSfx(shots, sc.lines);
-  return {name, shots, log, subs: sc.lines, total: sc.total, audio: sc.audio, groups: sc.groups, intro: sc.intro, sfx: events, sfxDropped: dropped};
+  if (outro) shots.push(outroShot(outro));
+  const kws = [[], ...sc.groups.slice(1).map((g) => g.flatMap((k) => sc.lines[k].kw ?? []))];
+  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...paras], kws, !!outro);
+  paras.forEach((_, i) => { log[i].bg = shots[i + 1].bg; });
+  const {events, dropped} = planSfx(shots, sc.lines, sc.sfxPeaks);
+  return {name, shots, log, textLines: texts, hookOn: hookScreenLines(sc.lines), planned: {hook: !!sc.hook, outro: !!sc.outro}, subs: sc.lines, total: sc.total, filmTotal: sc.total + (outro ? outroLen(outro.dur) : 0), audio: sc.audio, groups: sc.groups, intro, hook, outro, bgMatch,
+    sfx: events, sfxDropped: dropped, sfxPeaks: sc.sfxPeaks, syn: sc.syn, bgWhy: sc.bgWhy};
 };
 
 /** 【示例】样片 A 文案与数字都是房产科普示例数据，不代表真实楼盘；每期换成本期文案 */
-export const SCRIPT_A: Script = {intro: INTRO_A_SPEC, introPlan: INTRO_A, paras: [
+export const SCRIPT_A: Script = {intro: INTRO_A_SPEC, introPlan: INTRO_A, hook: {text: '手里只有 66 万还差 30 万', line: 2}, outro: {kind: 'recap', text: '首付不够先算月供再出手'}, paras: [
   '320 万的房子，首付三成要 96 万 / 手里只有 66 万，还差 30 万',
   '第一招：公积金组合贷 / 首付不变，月供更低',
   '具体算一下：利率降 0.5% / 每月少还 618 元',
@@ -171,7 +198,7 @@ export const SCRIPT_A: Script = {intro: INTRO_A_SPEC, introPlan: INTRO_A, paras:
   '所以：首付不够，先算月供再出手',
 ]};
 /** 【示例】样片 B 文案为示例数据 */
-export const SCRIPT_B: Script = {intro: INTRO_B_SPEC, introPlan: INTRO_B, paras: [
+export const SCRIPT_B: Script = {intro: INTRO_B_SPEC, introPlan: INTRO_B, hook: {text: '楼间距不够前排会挡光', line: 2}, outro: {kind: 'recap', text: '中高区无遮挡最稳'}, paras: [
   '30 层的楼，先分高中低三个区',
   '具体看低层：楼间距不够，前排会挡光',
   '其次看采光通风，南北通透最好',

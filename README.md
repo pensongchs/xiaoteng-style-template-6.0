@@ -41,11 +41,13 @@ npx tsc --noEmit -p . && npm run plan:check
 
 ## 命令
 ```bash
-npm run plan:check      # 分镜秒级检查（运镜目的/急推/保持段/透明度/安全区/字幕/翻牌顺序/组件数/串联衔接/口播期编排/文案适配/画面文字/音效/地图过桥/字幕无标点/背景/整句直出+重点词/开头节奏）
+npm run plan:check      # 分镜秒级检查（开头钩子/音效峰值/MG 标签/场景匹配/软收尾卡、运镜目的/急推/保持段/透明度/安全区/字幕/翻牌顺序/组件数/串联衔接/口播期编排/文案适配/画面文字/音效/地图过桥/字幕无标点/背景/整句直出+重点词/开头节奏）
 npm run render          # 先 plan:check，再出全部整片；可带 intros|films|cat7|overview|cats|story 只出一部分
 npm run stills:v31      # 先 plan:check，只出 v3.1 关键帧预览（可带组名）
 bash tools/fetch_bg.sh <期名> [--plan]   # 每期背景素材现搜现下 → public/video/ep/<期名>/（gblur σ7）
-node --no-warnings tools/fetch_sfx.mjs <期名>      # 每期音效现搜现下（CC0 / Pixabay）
+node --no-warnings tools/fetch_sfx.mjs <期名>      # 每期音效现搜现下（CC0 / Pixabay），完成后自动实测峰值
+node --no-warnings tools/sfx_peaks.mjs <期名>      # 单独重测音效峰值 → manifest peakSec + src/plan/ep/<期名>.sfx.ts
+npm run plan:neg        # v6.0.2 反例测试：每条新规则改坏一处必须被拦下
 node --no-warnings tools/sub_kw.mjs work/ep/<期名> [--write]   # 每句重点词建议（AI 必须逐句核对）
 node --no-warnings scripts/stills_ep.mjs <期名>    # 口播期关键帧（每句 1 张，不出整片）
 node --no-warnings scripts/render_ep.mjs <期名> [--hq]   # 老板确认后才出口播期整片（自动校正 AAC 延迟）
@@ -55,6 +57,14 @@ npm run studio
 ```
 
 ## 更新记录
+
+### v6.0.2（2026-11-25，本地分支 v6.0.2-preview，未推送）
+- **开头钩子**：首屏 0–44 帧从文案原文摘的大字钩子（冲突/损失/判断 > 带单位数字 > 问句，4–12 字，不和首屏字幕重复），3 帧砸下 + hit，44 帧离场后标题落定。plan:check 16。
+- **音效峰值对齐**：下载时实测每个音效的峰值偏移，起播 = 动作帧 − 峰值；转场 whoosh 峰值落在视觉穿越帧（±2 帧）。横移 whoosh −19dB、shimmer −20dB（各升 2dB），关键词处 ≤−23dB。plan:check 8e。
+- **MG 标签**：禁止「因素一 / FACTOR ONE / Item 1」等占位标签；标签 2–6 字且出自本段文案（或本期近义词表）。修了 S1、S6a 的占位默认值。plan:check 13b / 18。
+- **背景按场景匹配**：本段 kw → 文案 → 具体房产场景表（可扩充）→ 画面，城市航拍兜底并记原因；匹配率 ≥70%；manifest 记匹配词。plan:check 12b。
+- **软收尾卡**：署名后 2–3s 的预告 / 悬念 / 一句话回顾卡，不引导关注点赞（钩子、收尾卡、MG、口号全查）。plan:check 19。
+- 反例测试 `npm run plan:neg`。
 
 ### v6.0.1（2026-11-25）
 - **开头节奏更紧凑**（老板 t182u）：片头 5s → 3.2–4.0s（96–120 帧，按首句长度生成），0 帧起飞、不定格；飞字 12–42 帧均匀掠过，标题 66 帧落定，慢漂中段二次扫光。plan:check 第 15 项：前 5s 变化点 ≥7 个、首个 ≤6 帧、间隔 ≤30 帧（1.0s）；5s 内开始的镜头 ≤6s；前 10s 不定格。

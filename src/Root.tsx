@@ -28,5 +28,5 @@ export const Root: React.FC = () => <>
   {CAT_SHOTS.map(({shots, labels}, i) => C(`Cat${i + 1}`, () => <Chain shots={shots} labels={labels} />, chainStarts(shots).total))}
   {C('Story', () => <Chain shots={STORY_BG} />, chainStarts(STORY_BG).total)}
   {FILMS.map((fm, i) => C(`Film${'AB'[i]}`, () => <Chain shots={fm.shots} />, chainStarts(fm.shots).total))}
-  {EPISODES.map((ep) => C(ep.name.replace(/[^A-Za-z0-9-]/g, '').replace(/-+$/, '') || 'Ep', () => <Chain shots={ep.shots} subs={ep.subs} audio={ep.audio} sfx={ep.sfx.map((e) => ({frame: e.frame, gainDb: e.gainDb, src: epSfxSrc(epKey(ep.name), e.cat)}))} />, ep.total))}
+  {EPISODES.map((ep) => C(ep.name.replace(/[^A-Za-z0-9-]/g, '').replace(/-+$/, '') || 'Ep', () => <Chain shots={ep.shots} subs={ep.subs} audio={ep.audio} sfx={ep.sfx.map((e) => ({frame: e.frame, gainDb: e.gainDb, skip: e.skip, src: epSfxSrc(epKey(ep.name), e.cat)}))} />, ep.filmTotal))}
 </>;

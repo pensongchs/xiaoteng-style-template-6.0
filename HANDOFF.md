@@ -42,3 +42,11 @@
 - 改动：开头节奏（plan:check 15）、字幕整句直出 + 每句重点词（plan:check 14）、背景虚化 σ10 → σ7（plan:check 12 提示），以及口播期编排 / 文案适配 / 画面文字 / 音效规则回写。明细见 README「更新记录」和 PLAN.md 第十七节。
 - 仓库里没有任何一期的台词、音频、背景素材、音效或成片；`src/plan/episodes.ts` 默认为空。`references/` 只新增 4 张最终关键帧（08–11，样片 A）。
 - 校验：`npx tsc --noEmit -p .` 通过；`npm run plan:check` 全部通过（模板本身 + 一期口播样例在仓库外的副本里跑，见提交说明）。
+
+## v6.0.2 预览（2026-11-25，本地分支，未推送）
+
+- 分支 `v6.0.2-preview`（从 main `8d3185b` / tag `v6.0.1` 拉出）；**没有推送、没有打 tag**，main 和 v6.0.1 原样不动。老板不满意：`git checkout main` 即回到 v6.0.1，`git branch -D v6.0.2-preview` 删掉预览分支。
+- SKILL 标题仍为「小滕风格模板6.0」，frontmatter `version: 6.0.2`；`package.json` version 6.0.2。
+- 改动明细见 README「更新记录 v6.0.2」、PLAN.md 第十八节、SKILL.md 第十五节；新文件 `src/plan/script.ts`、`src/plan/outro.ts`、`src/scenes/OutroCard.tsx`、`tools/sfx_peaks.mjs`、`scripts/plan-neg.mjs`。
+- 仓库里仍然没有任何一期的台词、音频、素材、音效、峰值文件或预览。
+

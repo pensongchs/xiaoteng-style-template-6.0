@@ -1,7 +1,9 @@
 /** 一镜到底片头：一台摄像机沿 Z 前飞穿过关键词/数字 → 急推落在质感标题 → 慢漂 → 穿过标题关键字（穿越=转场）无缝进正片。 */
 import {camAt, camKeys, type Plan} from '../lib/motion.ts';
+import {HOOK} from './script.ts';
 export type Flyer = {t: string; x: number; y: number; d?: number; gold?: boolean};  // d 已废弃：深度由 flyerDepth 按掠过时间表算
-export type IntroSpec = {id: string; title: string; goldFrom: number; goldTo: number; en: string; hook: string; flyers: Flyer[]};
+/** hook = 片头字幕（文案第一句）；hookCard = v6.0.2 首屏钩子大字（从文案摘，见 script.ts HOOK，由编排器从本期 hook 填入） */
+export type IntroSpec = {id: string; title: string; goldFrom: number; goldTo: number; en: string; hook: string; flyers: Flyer[]; hookCard?: string};
 export const TITLE = {y: 500, size: 156, z: 3600};
 /** 标题关键字（金色段）中心：穿越点 */
 export const keyPoint = (s: IntroSpec) => {
@@ -15,8 +17,9 @@ export const keyPoint = (s: IntroSpec) => {
  *  - 前 win 帧（5s）内开始的正片镜头每镜 ≤ earlyShotMax 帧（6s）；前 noHoldWin 帧（10s）内任何镜头不许定格（hold）。
  *  风格、色板、运镜语法（前飞 → 急推 → 慢漂 → 穿越）、转场逻辑都不变，只压缩时长、加密变化点。 */
 export const OPEN = {win: 150, maxGap: 30, firstHit: 6, minHits: 7, merge: 3, introMin: 96, introMax: 120, introDef: 114, noHoldWin: 300, earlyShotMax: 180} as const;
-/** 片头时间表（帧）：前飞 0→46、急推 46→66（标题落定）、慢漂、最后 diveLen 帧穿越。旧版：静止 8 帧、前飞 8→72、急推 72→96、标题 48 起每字 +4。 */
-export const IT = {fly: 46, push: 20, diveLen: 22, titleAt: 30, titleStep: 3, titleLen: 18, glowAt: 40, sweepAt: 56, sweepLen: 24, ruleAt: 60, ruleLen: 18, enAt: 66, enLen: 12, glintLen: 18} as const;
+/** 片头时间表（帧）：前飞 0→46、急推 46→66（标题落定）、慢漂、最后 diveLen 帧穿越。旧版：静止 8 帧、前飞 8→72、急推 72→96、标题 48 起每字 +4。
+ *  v6.0.2：首屏钩子 0–44 帧（3 帧砸下、34 帧起飞过镜头），标题 40 帧起落字（每字 +2，钩子离开后才落定）。 */
+export const IT = {fly: 46, push: 20, diveLen: 22, titleAt: 40, titleStep: 2, titleLen: 18, glowAt: 40, sweepAt: 56, sweepLen: 24, ruleAt: 60, ruleLen: 18, enAt: 66, enLen: 12, glintLen: 18} as const;
 /** 慢漂中段再扫一次光（加密变化点，不新增元素类型） */
 export const glintAt = (dur: number) => Math.max(IT.sweepAt + IT.sweepLen + 2, Math.round((IT.fly + IT.push + dur - IT.diveLen) / 2) - 4);
 /** 飞字「掠过镜头」的判定：摄像机 z 超过飞字深度 + PASS_Z（飞字冲过镜头并完全淡出） */
@@ -39,6 +42,7 @@ export const mkIntro = (s: IntroSpec, dur: number = OPEN.introDef): Plan => {
 export const introHits = (s: IntroSpec, p: Plan) => {
   const T = camKeys(p.cam), land = IT.fly + IT.push, out: {f: number; what: string}[] = [{f: 0, what: '前飞启动'}];
   s.flyers.forEach((y, i) => { const d = flyerDepth(i, s.flyers.length); let f = 0; while (f < IT.fly && camAt(f, T).z < d + PASS_Z) f++; if (f < IT.fly) out.push({f, what: `飞字「${y.t}」掠过`}); });
+  if (s.hookCard) out.push({f: HOOK.slam, what: `钩子「${s.hookCard}」砸下`}, {f: HOOK.out, what: '钩子飞过镜头'});
   out.push({f: IT.titleAt, what: '标题落字'}, {f: IT.fly, what: '急推'}, {f: IT.sweepAt, what: '标题扫光'}, {f: land, what: '标题落定 + 金线'},
     {f: glintAt(p.duration), what: '二次扫光'}, {f: p.duration - IT.diveLen, what: '穿越启动'});
   return out.sort((a, b) => a.f - b.f);

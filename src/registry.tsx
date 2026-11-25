@@ -23,6 +23,9 @@ import * as PU from './pe/unit';
 import {Intro} from './intro/Intro';
 import {INTRO_A, INTRO_B, INTRO_A_SPEC, INTRO_B_SPEC} from './plan/intro';
 import {EPISODES} from './plan/episodes';
+import {FILMS} from './plan/compose';
+import {OUTRO_ID} from './plan/outro';
+import {OutroCard} from './scenes/OutroCard';
 
 const Verdict: React.FC = () => <T.MgQuoteCard plan={MG33R} words={['值得买', '月供压到 35% 内']} />;
 /** 组件注册表：plan id → 组件 */
@@ -46,4 +49,7 @@ export const COMP: Record<string, React.FC> = {
   'PE21-TransactionFlow': PU.PeTransactionFlow, 'PE22-RentSaleRatio': PM.PeRentSaleRatio, 'PE23-CommuteDistance': PP.PeCommuteDistance,
   [INTRO_A.id]: () => <Intro plan={INTRO_A} spec={INTRO_A_SPEC} />, [INTRO_B.id]: () => <Intro plan={INTRO_B} spec={INTRO_B_SPEC} />,
   ...Object.fromEntries(EPISODES.map((e) => [e.shots[0].plan.id, () => <Intro plan={e.shots[0].plan} spec={e.intro} />])),
+  // v6.0.2：样片片头带首屏钩子（覆盖上面的组件预览版），收尾卡
+  ...Object.fromEntries(FILMS.map((fm) => [fm.shots[0].plan.id, () => <Intro plan={fm.shots[0].plan} spec={fm.intro} />])),
+  [OUTRO_ID]: OutroCard as React.FC,
 };

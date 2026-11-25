@@ -4,7 +4,8 @@
  *  1 读本期音效时间轴用到的类别 → work/ep/<期名>/sfx_plan.json（类别、搜索词、picks 可手填）
  *  2 每类按 picks 或搜索词在 Freesound 搜「Creative Commons 0」许可的音效（只取 CC0），取时长落在类别范围内的第一条；
  *    下载 hq 预览 mp3 → 去静音头、限长、尾部淡出、响度归一到本期人声（EBU R128 integrated LUFS）→ public/sfx/ep/<期名>/<类别>.wav
- *  3 manifest.json 记录每条来源（id、作者、页面、许可、原时长、处理后响度）。音量相对关系由编排器的 gainDb 决定。 */
+ *  3 manifest.json 记录每条来源（id、作者、页面、许可、原时长、处理后响度）。音量相对关系由编排器的 gainDb 决定。
+ *  4 v6.0.2：自动跑 tools/sfx_peaks.mjs 实测每个文件的峰值偏移 peakSec（写进 manifest + 生成 src/plan/ep/<期名>.sfx.ts），编排器按它让峰值对齐画面动作。 */
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {EPISODES} from '../src/plan/episodes.ts';
@@ -58,3 +59,4 @@ for (const c of cats) {
 }
 fs.writeFileSync(`${out}/manifest.json`, JSON.stringify({ep, fetched: new Date().toISOString(), voiceLufs: voice, voiceRmsDb: voiceRms, norm: '最响 0.4s 窗口 RMS 对齐人声平均 RMS，播放时再按 gainDb 衰减', sources: manifest}, null, 1));
 console.log(`→ ${out}/manifest.json`);
+execFileSync('node', ['tools/sfx_peaks.mjs', ep], {stdio: 'inherit'});

@@ -15,7 +15,7 @@ export const S6aThroughCard: React.FC = () => {
     <AbsoluteFill style={{opacity: track(f, S6A.opacity.shade), background: 'linear-gradient(180deg, rgba(6,10,18,.35) 0%, rgba(6,10,18,.62) 100%)'}} />
     <AbsoluteFill style={{display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18, paddingBottom: 40}}>
       <div style={{opacity: track(f, S6A.opacity.title), transform: `translateY(${(1 - track(f, S6A.opacity.title)) * 24}px)`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16}}>
-        <Kicker en="FACTOR FOUR" cn="因素四" />
+        <Kicker en="MAINTENANCE" cn="看维护" />
         <Metal size={150}>楼龄</Metal>
       </div>
       <div style={{opacity: track(f, S6A.opacity.sub), fontFamily: F.cn, fontWeight: 700, fontSize: 32, color: C.mute}}>房龄 20 年以上 · 看维护、看电梯</div>

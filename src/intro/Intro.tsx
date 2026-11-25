@@ -5,6 +5,8 @@ import {En} from '../lib/ui';
 import {C, F} from '../theme';
 import {cl, prog} from '../mg/kit';
 import {IT, TITLE, flyerDepth, glintAt, type IntroSpec} from '../plan/intro';
+import {HOOK} from '../plan/script';
+import {hanLen} from '../plan/textfit';
 import type {Plan} from '../lib/motion';
 import {BRAND} from '../brand';
 
@@ -18,7 +20,19 @@ export const Intro: React.FC<{plan: Plan; spec: IntroSpec}> = ({plan, spec}) => 
   const f = useCurrentFrame(), cam = useCam(plan), chars = [...spec.title], n = chars.length, W = n * TITLE.size, x0 = 960 - W / 2;
   // 时间表见 src/plan/intro.ts IT（v6.0.1 压缩：标题 66 帧落定，慢漂中段二次扫光）
   const g2 = glintAt(plan.duration), sweep = f < g2 ? prog(f, IT.sweepAt, IT.sweepLen, 'pan') : prog(f, g2, IT.glintLen, 'pan'), rule = prog(f, IT.ruleAt, IT.ruleLen, 'push'), en = prog(f, IT.enAt, IT.enLen, 'soft');
-  return <Stage plan={plan} bg="night" threeD bgDim={.08}>
+  // v6.0.2 首屏钩子：0 帧就在（首屏即钩子），HOOK.slam 帧砸到位（hit 音效峰值对齐），HOOK.out 起随镜头前飞冲过镜头淡出；屏幕层，不进 3D 世界
+  const hk = spec.hookCard, slam = prog(f, 0, HOOK.slam, 'push'), out = prog(f, HOOK.out, HOOK.outLen, 'dive'), hkOp = f < HOOK.out ? 1 : 1 - out;
+  const hkSize = hk ? Math.min(HOOK.size, Math.floor(1560 / Math.max(1, hanLen(hk) + ((hk.match(/[\x00-\x7F]/g) ?? []).length * .55)))) : 0;
+  const hud = hk && f < HOOK.out + HOOK.outLen ? <>
+    <div style={{position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 70% 46% at 50% 50%, rgba(5,9,16,.62), rgba(5,9,16,.18) 70%, rgba(5,9,16,0))', opacity: hkOp}} />
+    <div style={{position: 'absolute', left: 0, right: 0, top: 540 - hkSize * .72, display: 'flex', flexDirection: 'column', alignItems: 'center', opacity: hkOp,
+      transform: `scale(${(1.16 - .16 * slam) * (1 + 1.4 * out)})`, filter: `blur(${out * 14}px)`, transformOrigin: '50% 50%'}}>
+      <span style={{fontFamily: F.head, fontSize: hkSize, lineHeight: 1.12, whiteSpace: 'nowrap', backgroundImage: GOLDM, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+        filter: 'drop-shadow(0 2px 0 rgba(255,255,255,.18)) drop-shadow(0 22px 34px rgba(0,0,0,.7)) drop-shadow(0 0 18px rgba(226,194,133,.3))'}}>{hk}</span>
+      <div style={{marginTop: 18, width: 420 * slam, height: 2, background: 'linear-gradient(90deg, rgba(226,194,133,0), #E2C285 20%, #FFF2D0 50%, #E2C285 80%, rgba(226,194,133,0))'}} />
+    </div>
+  </> : undefined;
+  return <Stage plan={plan} bg="night" threeD bgDim={.08} hud={hud}>
     {/* 速度感：光尘按深度分布，随镜头前飞掠过 */}
     {Array.from({length: 70}, (_, i) => { const d = 200 + rnd(i) * 3200, {op, Z} = depth(cam.z, d); const x = 960 + (rnd(i + 99) - .5) * 2600, y = 540 + (rnd(i + 199) - .5) * 1500;
       return <div key={i} style={{position: 'absolute', left: x, top: y, width: 5, height: 5, borderRadius: 3, boxShadow: '0 0 8px rgba(220,234,255,.8)', background: i % 5 === 0 ? C.goldHi : '#DCEAFF', opacity: op * .6 * cl((Z + 2000) / 800), transform: `translateZ(${-d}px)`}} />; })}

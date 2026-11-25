@@ -8,10 +8,12 @@
  *   不要水印、低清；搜索词优先带 China / Shanghai / Shenzhen / Chongqing / Changsha aerial；有人物只许东亚面孔且每期最多 1 段；
  *   1080p+、≥8s；每条入选素材要标注 desc / people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag / city（看过画面再填），plan:check 会查。
  * 步骤：
- *   1. 逐句提取画面关键词：每段文案 → 命中的关键词 → 画面标签（编排器在「≤2 次、不相邻」下分配）→ 搜索词
+ *   1. 逐段场景匹配（v6.0.2）：本段字幕 kw → 文案词 → 具体房产场景（bgmap.ts SCENE_MAP，可扩充）→ 画面标签（编排器在「≤2 次、不相邻」下分配），
+ *      都没有才用城市航拍兜底并写原因；manifest.segments 记每段匹配的词 / 场景 / 兜底原因（plan:check 12b 核对）
  *      写 work/ep/<期名>/bg_plan.json（AI 可改 queries，或在 picks 里手填选中的素材）。--plan 只做这一步。
  *   2. 每个用到的标签找一条 1080p+ 素材，顺序：picks 手填 > Pexels API（PEXELS_API_KEY）> Pixabay API（PIXABAY_API_KEY）。
  *      没有 key 时由 AI 用网页搜索按 queries 在 Pexels / Pixabay 上找，把 {provider, id, title, author, url} 填进 picks 再跑。
+ *   --reuse-raw：本期 work/stock_raw/<期名>/<tag>.mp4 和旧 manifest 来源都在时直接重处理，不重新下载（网速慢时用；新标签仍要下载）
  *   3. 下载到 work/stock_raw/<期名>/（截 ≤24s 1080p，原片不留），处理成 public/video/ep/<期名>/<tag>.mp4
  *      （12s · 30fps · 1920×1080 · gblur σ7（BG_BLUR，v6.0.1 由 σ10 降 30%）· 轻压暗），写 manifest.json 记来源。同一期里同一条素材不重复用于两个标签。
  */
@@ -20,27 +22,31 @@ import {execFileSync} from 'node:child_process';
 import {FILMS, STORY_BG} from '../src/plan/compose.ts';
 import {EPISODES} from '../src/plan/episodes.ts';
 import {BG_RULES, BG_TAGS, SEARCH_GUIDE, BG_BLUR, BG_EQ, epKey} from '../src/plan/bgmap.ts';
+import {OUTRO_ID} from '../src/plan/outro.ts';
 
-const [ep, flag] = process.argv.slice(2);
-const eps = Object.fromEntries([...FILMS.map((f) => [epKey(f.name), f.shots.map((s, i) => ({bg: s.bg, text: i ? f.log[i - 1].para : (s.plan.subs ?? []).map((x) => x.text).join(' ')}))]),
+const [ep, flag] = process.argv.slice(2), REUSE = process.argv.includes('--reuse-raw');
+const outroText = (f) => `收尾卡：${f.outro?.text ?? ''}`;
+const eps = Object.fromEntries([...FILMS.map((f) => [epKey(f.name), f.shots.map((s, i) => ({bg: s.bg, m: s.bgMatch, text: s.plan.id === OUTRO_ID ? outroText(f) : i ? f.log[i - 1].para : (s.plan.subs ?? []).map((x) => x.text).join(' ')}))]),
   ['Story-这套房值不值得买', STORY_BG.map((s) => ({bg: s.bg, text: (s.subs ?? s.plan.subs ?? []).map((x) => x.text).join(' ')}))],
-  ...EPISODES.map((e) => [epKey(e.name), e.shots.map((s, i) => ({bg: s.bg, text: e.groups[i].map((k) => e.subs[k].text).join(' / ')}))])]);
+  ...EPISODES.map((e) => [epKey(e.name), e.shots.map((s, i) => ({bg: s.bg, m: s.bgMatch, text: s.plan.id === OUTRO_ID ? outroText(e) : e.groups[i].map((k) => e.subs[k].text).join(' / ')}))])]);
 if (!eps[ep]) { console.error(`期名不对，可选：${Object.keys(eps).join(' / ')}`); process.exit(1); }
 const work = `work/ep/${ep}`, raw = `work/stock_raw/${ep}`, out = `public/video/ep/${ep}`;
 for (const d of [work, raw, out]) fs.mkdirSync(d, {recursive: true});
 const planF = `${work}/bg_plan.json`, old = fs.existsSync(planF) ? JSON.parse(fs.readFileSync(planF, 'utf8')) : {};
 
 // 1. 逐句关键词
-const segments = eps[ep].map(({bg, text}, i) => ({i, text, keywords: [...new Set(BG_RULES.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, 'g'))].map((m) => m[0])))], tag: bg}));
+const segments = eps[ep].map(({bg, text, m}, i) => ({i, text, keywords: [...new Set(BG_RULES.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, 'g'))].map((x) => x[0])))], tag: bg, match: m ?? null}));
 const tags = [...new Set(segments.map((s) => s.tag))];
 const plan = {ep, guide: SEARCH_GUIDE, segments, tags: Object.fromEntries(tags.map((t) => [t, {zh: BG_TAGS[t].zh, queries: old.tags?.[t]?.queries ?? BG_TAGS[t].queries}])), picks: old.picks ?? {}};
 fs.writeFileSync(planF, JSON.stringify(plan, null, 1));
 console.log('【素材搜索指令】\n  ' + SEARCH_GUIDE.join('\n  '));
-console.log(`逐句画面关键词 → ${planF}`); segments.forEach((s) => console.log(`  ${String(s.i).padStart(2, '0')} [${s.keywords.join('、') || '—'}] → ${s.tag}（${BG_TAGS[s.tag].kind === 'aerial' ? '航拍' : '无人空镜'}）`));
+console.log(`逐句画面关键词 → ${planF}`); segments.forEach((s) => console.log(`  ${String(s.i).padStart(2, '0')} ${s.match ? (s.match.by === 'fallback' ? `兜底（${s.match.reason}）` : `${s.match.by}「${s.match.word}」→ ${s.match.scene}`) : `[${s.keywords.join('、') || '—'}]`} → ${s.tag}（${BG_TAGS[s.tag].kind === 'aerial' ? '航拍' : '无人空镜'}）`));
 if (flag === '--plan') process.exit(0);
 
 // 2. 搜索（先清掉本期旧素材，避免残留）
-for (const d of [raw, out]) { fs.rmSync(d, {recursive: true, force: true}); fs.mkdirSync(d, {recursive: true}); }
+const oldMf = fs.existsSync(`${out}/manifest.json`) ? JSON.parse(fs.readFileSync(`${out}/manifest.json`, 'utf8')).sources ?? {} : {};
+for (const d of REUSE ? [] : [raw, out]) { fs.rmSync(d, {recursive: true, force: true}); fs.mkdirSync(d, {recursive: true}); }
+if (REUSE) for (const f of fs.readdirSync(out)) if (f.endsWith('.mp4') && !tags.includes(f.replace(/\.mp4$/, ''))) fs.rmSync(`${out}/${f}`);
 const PX = process.env.PEXELS_API_KEY, PB = process.env.PIXABAY_API_KEY, usedIds = new Set();
 const searchPexels = async (q) => {
   const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=landscape&size=large&per_page=20`, {headers: {Authorization: PX}});
@@ -64,6 +70,14 @@ const fileOf = (p) => p.file ?? (p.provider === 'pexels' ? `https://www.pexels.c
 const manifest = {};
 for (const t of tags) {
   let p = plan.picks[t];
+  const reuse = REUSE && fs.existsSync(`${raw}/${t}.mp4`) && oldMf[t];
+  if (reuse) {
+    const rf = `${raw}/${t}.mp4`, of = `${out}/${t}.mp4`, dur = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', rf]).toString().trim();
+    const slow = Math.max(1, 12 / Math.min(oldMf[t].origDur ?? dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
+    usedIds.add(`${oldMf[t].provider}:${oldMf[t].id}`); manifest[t] = {...oldMf[t], out: of, blurSigma: BG_BLUR.sigma}; console.log(`✓ ${t} ← 复用已下载原片 ${oldMf[t].provider}#${oldMf[t].id}`); continue;
+  }
   for (const q of p ? [] : plan.tags[t].queries) { p = PX ? await searchPexels(q) : PB ? await searchPixabay(q) : undefined; if (p) break; }
   if (!p) { console.error(`✗ ${t}：没有 API key 也没有 picks。请按 bg_plan.json 里的 queries 网页搜索 Pexels / Pixabay，填 picks.${t} = {provider, id, title, author, url} 后重跑`); process.exitCode = 1; continue; }
   if (usedIds.has(`${p.provider}:${p.id}`)) { console.error(`✗ ${t}：素材 ${p.provider}#${p.id} 已被别的标签用了`); process.exitCode = 1; continue; }
@@ -83,5 +97,5 @@ for (const t of tags) {
   manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of, blurSigma: BG_BLUR.sigma};
   console.log(`✓ ${t} ← ${p.provider}#${p.id}「${p.title ?? ''}」${p.author ?? ''} ${w}×${h} ${dur.toFixed(1)}s`);
 }
-fs.writeFileSync(`${out}/manifest.json`, JSON.stringify({ep, fetched: new Date().toISOString(), segments: segments.map((s) => ({i: s.i, tag: s.tag, keywords: s.keywords})), sources: manifest}, null, 1));
+fs.writeFileSync(`${out}/manifest.json`, JSON.stringify({ep, fetched: new Date().toISOString(), segments: segments.map((s) => ({i: s.i, tag: s.tag, match: s.match, keywords: s.keywords})), sources: manifest}, null, 1));
 console.log(`→ ${out}/manifest.json`);

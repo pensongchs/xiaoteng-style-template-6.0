@@ -18,7 +18,42 @@ import {BASES, ROUTES, NODES, EDGES, BRIDGE_EDGES, isEdge, SAT_POINTS, HOME_PT} 
 import {HOME as MG_HOME, SCHOOL as MG_SCHOOL, NODE as MG_NODE} from '../src/plan/mg.ts';
 import {subText, hasPunct, SUB_REVEAL, KW_RULE, kwOf, kwProblems, lineSegs} from '../src/plan/subkeys.ts';
 import {OPEN, IT} from '../src/plan/intro.ts';
-import {BG_BLUR} from '../src/plan/bgmap.ts';
+import {BG_BLUR, SCENE_MIN, SCENE_MAP} from '../src/plan/bgmap.ts';
+import {HOOK, hookEnd, hookTier, hookCandidates, dupWith, HOOK_DUP_MAX, isPlaceholder, PLACEHOLDER_RE, LABEL, labelTokens, derived, CTA_RE, OUTRO, SIGNOFF_RE} from '../src/plan/script.ts';
+import {OUTRO_ID} from '../src/plan/outro.ts';
+import {SFX_PEAK_TOL, peakFrames, crossingFrame, kwDuckDb, SFX_SOFT_DUCK} from '../src/plan/sfx.ts';
+import {BRAND} from '../src/brand.ts';
+import {phraseTexts} from '../src/plan/subkeys.ts';
+const isOutro = (s) => s.plan.id === OUTRO_ID;
+// 反例注入（只给 scripts/plan-neg.mjs 用）：PLAN_NEG=<用例> 时先把一处数据改坏，再跑全部检查，必须报出对应错误
+if (process.env.PLAN_NEG) {
+  const F = FILMS[0], E = EPISODES[0], T = E ?? F, body = (x) => x.shots.filter((s, i) => i && !isOutro(s));
+  const NEG = {
+    hook_missing: () => { F.hook = undefined; },
+    hook_long: () => { F.hook = {...F.hook, text: '首付三成要九十六万手里只有六十六万'}; },
+    hook_not_verbatim: () => { F.hook = {...F.hook, text: '首付缺口三十万'}; F.intro.hookCard = F.hook.text; },
+    hook_dup_subtitle: () => { F.hook = {text: '首付差 30 万这套房', line: 0}; F.intro.hookCard = F.hook.text; },
+    hook_low_tier: () => { F.hook = {text: '利率降 0.5%', line: 5}; F.intro.hookCard = F.hook.text; },
+    hook_cta: () => { F.hook = {...F.hook, text: '点赞收藏还差 30 万'}; },
+    hook_not_in_plan: () => { if (E) E.planned.hook = false; },
+    sfx_peak_off: () => { const e = E?.sfx.find((x) => x.src === 'trans'); if (e) e.frame += 3; },
+    sfx_old_start: () => { const e = E?.sfx.find((x) => x.src === 'trans'); if (e) { e.frame = e.anchor - 8; } },
+    sfx_peak_mismatch: () => { if (E) E.sfxPeaks = {...E.sfxPeaks, whoosh_cross: (E.sfxPeaks?.whoosh_cross ?? 0) + .2}; },
+    sfx_too_loud: () => { const e = E?.sfx.find((x) => x.cat === 'whoosh_pan' || x.cat === 'shimmer'); if (e) { e.gainDb = -14; e.kwDuck = false; e.speech = true; } },
+    label_placeholder: () => { const s = body(T).find((x) => x.props); s.props = {...s.props, kicker: '因素一'}; },
+    label_not_derived: () => { if (E) { const s = body(E)[1]; s.props = {...s.props, steps: ['学区划片', ...(s.props.steps ?? []).slice(1)]}; } },
+    bg_low_match: () => { body(T).forEach((s) => { s.bgMatch = {by: 'fallback', reason: '测试'}; }); },
+    bg_no_record: () => { body(T)[0].bgMatch = undefined; },
+    outro_missing: () => { F.outro = undefined; },
+    outro_cta: () => { F.outro = {...F.outro, text: '记得关注下期更精彩'}; },
+    outro_long: () => { F.outro = {...F.outro, text: '首付不够的话先把月供算清楚再决定要不要出手'}; },
+    outro_not_derived: () => { F.outro = {...F.outro, text: '明天去看海边别墅'}; },
+    outro_bad_kind: () => { F.outro = {...F.outro, kind: 'follow'}; },
+    tagline_cta: () => { BRAND.tagline = '关注我 每天一个买房知识'; },
+  }[process.env.PLAN_NEG];
+  if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
+  NEG();
+}
 const SAFE = {x0: 64, x1: 1856, y0: 48, y1: 960};
 let errors = 0;
 const fail = (id, msg) => { errors++; console.error(`✗ ${id}: ${msg}`); };
@@ -154,6 +189,7 @@ for (const fm of FILMS) {
   if (n < 30 * 30 || n > 60 * 30) fail(fm.name, `总长 ${(n / 30).toFixed(1)}s 不在 30–60s`);
   fm.shots.forEach((s, i) => {
     const key = s.comp ? s.plan.id : s.plan.id; if (ids.has(key)) fail(fm.name, `组件 ${key} 重复`); ids.add(key);
+    if (isOutro(s)) { if (i !== fm.shots.length - 1 || s.inTrans?.kind !== 'fade') fail(fm.name, '收尾卡必须是最后一镜、fade 衔接'); return; }
     for (const sb of s.subs ?? []) {
       const sec = (sb.to - sb.from) / 30, c = readLen(sb.text);
       if ([...sb.text].length > 24) fail(fm.name, `字幕过长：${sb.text}`);
@@ -178,7 +214,7 @@ for (const fm of FILMS) {
 //    每镜衔接中点正好落在该组首句起点（台词与画面一一对应）；衔接符合语法、锚点在画面内、组件不重复、同一衔接不连用 3 次；定格 ≤ 5 秒
 for (const ep of EPISODES) {
   const n = storyFrames(ep.shots), ids = new Set(), L = ep.subs;
-  if (n !== ep.total) fail(ep.name, `镜头总长 ${n} 帧 ≠ 音频 ${ep.total} 帧`);
+  if (n !== ep.filmTotal) fail(ep.name, `镜头总长 ${n} 帧 ≠ 音频 ${ep.total} 帧 + 收尾卡 ${ep.filmTotal - ep.total} 帧`);
   if (!fs.existsSync(`public/${ep.audio}`)) fail(ep.name, `原声音轨不存在：public/${ep.audio}`);
   L.forEach((sb, k) => {
     if (sb.to <= sb.from) fail(ep.name, `字幕 ${k + 1} 时长 ≤0`);
@@ -192,6 +228,7 @@ for (const ep of EPISODES) {
   let t = 0;
   ep.shots.forEach((s, i) => {
     if (ids.has(s.plan.id)) fail(ep.name, `组件 ${s.plan.id} 重复`); ids.add(s.plan.id);
+    if (isOutro(s)) { if (i !== ep.shots.length - 1 || t - s.inTrans.len !== ep.total) fail(ep.name, `收尾卡必须是最后一镜、从音频结束处（${ep.total}）开始`); return; }
     if (i) t -= s.inTrans.len;
     if (i) { const want = L[ep.groups[i][0]].from; if (t + s.inTrans.len / 2 !== want) fail(ep.name, `第 ${i} 镜衔接中点 ${t + s.inTrans.len / 2} 没对齐句子起点 ${want}`); }
     if (s.hold && s.hold.len > 150) fail(ep.name, `第 ${i} 镜定格 ${s.hold.len} 帧（>5s）`);
@@ -209,12 +246,13 @@ for (const ep of EPISODES) {
   });
   const kinds = ep.shots.slice(1).map((s) => s.inTrans.kind);
   for (let i = 2; i < kinds.length; i++) if (kinds[i] === kinds[i - 1] && kinds[i] === kinds[i - 2]) fail(ep.name, `连续 3 次 ${kinds[i]}`);
-  console.log(`✓ ${ep.name} ${ep.shots.length} 镜 ${L.length} 句 ${(n / 30).toFixed(1)}s（= 音频），衔接中点全部对齐句首：` + ep.log.map((l) => `${l.trans}→${l.id.split('-')[0]}`).join(' '));
+  console.log(`✓ ${ep.name} ${ep.shots.length} 镜 ${L.length} 句 ${(n / 30).toFixed(1)}s（= 音频），衔接中点全部对齐句首：` + ep.log.map((l) => `${l.trans}→${l.id.split('-')[0]}`).join(' ') + (ep.filmTotal > ep.total ? ` + 收尾卡 ${ep.filmTotal - ep.total} 帧` : ''));
 }
 // 8c 文案适配（t174u）：每镜组件按台词适配——不能露出模板示例数字；画面上的每个数字都必须在本镜台词里出现（无数字文案不显示数字）
 for (const ep of EPISODES) {
   let nShown = 0;
   ep.shots.forEach((s, i) => {
+    if (isOutro(s)) return;  // 收尾卡文字单独检查（第 19 项）
     const said = ep.groups[i].map((k) => ep.subs[k].text).join(' '), id = s.comp ?? s.plan.id;
     const texts = i ? shownTexts(s.props ?? {}) : [ep.intro.title, ep.intro.en, ...ep.intro.flyers.map((x) => x.t)];
     if (i) {
@@ -228,12 +266,13 @@ for (const ep of EPISODES) {
   });
   const bs = ep.shots.filter((s) => s.badge).map((s) => s.badge.n);
   for (let k = 1; k < bs.length; k++) if (bs[k] < bs[k - 1]) fail(ep.name, `编号角标倒退：${bs.join(',')}`);
-  console.log(`✓ ${ep.name} 文案适配：${ep.shots.length - 1} 镜组件均已登记且无示例数字，画面数字 ${nShown} 个全部出自台词；编号角标 ${[...new Set(bs)].map((n) => n + '/4').join(' ')}`);
+  console.log(`✓ ${ep.name} 文案适配：${ep.shots.filter((s, i) => i && !isOutro(s)).length} 镜组件均已登记且无示例数字，画面数字 ${nShown} 个全部出自台词；编号角标 ${[...new Set(bs)].map((n) => n + '/4').join(' ')}`);
 }
 // 8d 画面文字规范（t175u，src/plan/textfit.ts）：不复述字幕、文字层 ≤3、容器字号比例
 for (const ep of EPISODES) {
   let nb = 0;
   ep.shots.forEach((s, i) => {
+    if (isOutro(s)) return;
     const subs = ep.groups[i].map((k) => ep.subs[k].text), id = s.comp ?? s.plan.id;
     const blocks = i ? shownTexts(s.props ?? {}).filter((t) => !/^[\x00-\x7F]*$/.test(t)) : [ep.intro.title, ...ep.intro.flyers.map((x) => x.t)];
     nb += blocks.length;
@@ -246,19 +285,25 @@ for (const ep of EPISODES) {
 }
 // 8e 音效（t176u，src/plan/sfx.ts）：对齐动作帧、密度、同类间隔、相对人声电平、关键词让位、来源许可
 for (const ep of EPISODES) {
-  const key = ep.name.replace(/^(FILM|EP)-/, ''), ev = ep.sfx, st = [];
+  const key = ep.name.replace(/^(FILM|EP)-/, ''), ev = ep.sfx, st = []; let nTrans = 0, maxErr = 0, nClamp = 0;
   { let t = 0; ep.shots.forEach((s, i) => { if (i) t -= s.inTrans.len; st.push(t); t += s.dur; }); }
   const absOf = (i, cf) => { const s = ep.shots[i], lf = cf - (s.trim ?? 0); return lf < 0 ? null : st[i] + lf + (s.hold && lf > s.hold.at ? s.hold.len : 0); };
   for (const e of ev) {
     const s = ep.shots[e.shot], id = e.shot ? (s.comp ?? s.plan.id) : 'INTRO';
+    // v6.0.2：对齐的是「峰值」——起播帧 + 峰值偏移 = 动作帧（转场 = 视觉穿越帧 = 衔接中点）；峰值偏移来自本期 fetch 时实测（SFX_PEAKS）
     let want = [];
-    if (e.src === 'trans') want = [st[e.shot]];
+    const pk = peakFrames(ep.sfxPeaks, e.cat);
+    if (e.peakF !== pk) fail(ep.name, `音效 ${e.cat}@${e.frame} 用的峰值偏移 ${e.peakF} 帧 ≠ 本期实测 ${pk} 帧`);
+    if (e.src === 'trans') { want = [crossingFrame(st[e.shot], s.inTrans.len)]; nTrans++; }
     else if (e.src === 'badge') want = [st[e.shot] + (s.inTrans?.len ?? 0)];
     else want = (COMP_SFX[id] ?? []).filter((a) => a.cat === e.cat).map((a) => absOf(e.shot, a.cue != null ? (s.props?.cueAt ?? [])[a.cue] : a.at)).filter((x) => x != null);
-    if (!want.some((w) => Math.abs(w - e.frame) <= 1)) fail(ep.name, `音效 ${e.cat}@${e.frame}（第 ${e.shot} 镜 ${e.what}）没对齐动作帧 ${want.map(Math.round).join('/') || '（无）'}`);
+    const peakAt = e.frame + e.peakF - (e.skip ?? 0), err = Math.min(...want.map((w) => Math.abs(w - peakAt)));
+    if (e.skip) { nClamp++; if (e.skip >= e.peakF) fail(ep.name, `音效 ${e.cat}@${e.frame} 裁头 ${e.skip} 帧把峰值也裁掉了（峰值 ${e.peakF} 帧）`); }
+    if (!(err <= SFX_PEAK_TOL)) fail(ep.name, `音效 ${e.cat}@${e.frame}（第 ${e.shot} 镜 ${e.what}）峰值 f${peakAt} 没对齐${e.src === 'trans' ? '转场穿越帧' : '动作帧'} ${want.map(Math.round).join('/') || '（无）'}（差 ${err} 帧 >${SFX_PEAK_TOL}）`);
+    if (e.src === 'trans') maxErr = Math.max(maxErr, err);
     const c = SFX_CATS[e.cat];
-    if (e.kwDuck ? e.gainDb > SFX_KW_DB : c.strong ? e.gainDb > SFX_STRONG_MAX : e.speech ? (e.gainDb > SFX_SPEECH[1] || e.gainDb < SFX_SPEECH[0]) : e.gainDb > SFX_SPEECH[1] + 4) fail(ep.name, `音效 ${e.cat}@${e.frame} 电平 ${e.gainDb}dB 越界（人声段 ${SFX_SPEECH.join('~')}dB，关键词 ≤${SFX_KW_DB}，片头/结论 ≤${SFX_STRONG_MAX}）`);
-    if (e.frame < 0 || e.frame >= ep.total) fail(ep.name, `音效 ${e.cat}@${e.frame} 超出片长`);
+    if (e.kwDuck ? e.gainDb > kwDuckDb(e.cat) : c.strong ? e.gainDb > SFX_STRONG_MAX : e.speech ? (e.gainDb > SFX_SPEECH[1] || e.gainDb < SFX_SPEECH[0]) : e.gainDb > SFX_SPEECH[1] + 4) fail(ep.name, `音效 ${e.cat}@${e.frame} 电平 ${e.gainDb}dB 越界（人声段 ${SFX_SPEECH.join('~')}dB，关键词 ≤${SFX_KW_DB}，片头/结论 ≤${SFX_STRONG_MAX}）`);
+    if (e.frame < 0 || e.frame >= ep.filmTotal) fail(ep.name, `音效 ${e.cat}@${e.frame} 超出片长`);
   }
   for (let i = 0; i < ev.length; i++) {
     const n = ev.filter((x) => x.frame >= ev[i].frame && x.frame < ev[i].frame + SFX_DENSITY.win).length;
@@ -266,12 +311,15 @@ for (const ep of EPISODES) {
     for (let j = i + 1; j < ev.length && ev[j].frame - ev[i].frame < SFX_GAP_SAME; j++) if (ev[j].cat === ev[i].cat) fail(ep.name, `同类音效 ${ev[i].cat} ${ev[i].frame}→${ev[j].frame} 间隔 <${SFX_GAP_SAME} 帧`);
   }
   const kws = keywordFrames(ep.subs);
-  for (const e of ev) if (kws.some((k) => e.frame - k >= SFX_KW_WIN[0] && e.frame - k <= SFX_KW_WIN[1]) && e.gainDb > SFX_KW_DB) fail(ep.name, `音效 ${e.cat}@${e.frame} 盖住台词关键词（应 ≤${SFX_KW_DB}dB）`);
+  for (const e of ev) if (kws.some((k) => e.frame - k >= SFX_KW_WIN[0] && e.frame - k <= SFX_KW_WIN[1]) && e.gainDb > kwDuckDb(e.cat)) fail(ep.name, `音效 ${e.cat}@${e.frame} 盖住台词关键词（应 ≤${kwDuckDb(e.cat)}dB）`);
   const used = new Set(ep.shots.map((s, i) => i ? (s.comp ?? s.plan.id) : 'INTRO'));
   for (const id of used) if (!COMP_SFX[id]) fail(ep.name, `组件 ${id} 没登记音效动作帧（src/plan/sfx.ts COMP_SFX）`);
   const mf = `public/sfx/ep/${key}/manifest.json`;
   if (!fs.existsSync(mf)) fail(ep.name, `缺本期音效 manifest（node tools/fetch_sfx.mjs ${key}）`);
-  else { const m = JSON.parse(fs.readFileSync(mf, 'utf8')).sources; for (const c of new Set(ev.map((e) => e.cat))) { const x = m[c]; if (!x) fail(ep.name, `音效类别 ${c} 未下载`); else { if (!/^CC0|Pixabay/.test(x.license ?? '')) fail(ep.name, `音效 ${c} 许可 ${x.license} 不是 CC0 / Pixabay`); if (!x.url) fail(ep.name, `音效 ${c} 未记录来源页面`); if (!fs.existsSync(x.out)) fail(ep.name, `音效文件 ${x.out} 不存在`); } } }
+  else { const m = JSON.parse(fs.readFileSync(mf, 'utf8')).sources; for (const c of new Set(ev.map((e) => e.cat))) { const x = m[c]; if (!x) fail(ep.name, `音效类别 ${c} 未下载`); else { if (!/^CC0|Pixabay/.test(x.license ?? '')) fail(ep.name, `音效 ${c} 许可 ${x.license} 不是 CC0 / Pixabay`); if (!x.url) fail(ep.name, `音效 ${c} 未记录来源页面`); if (!fs.existsSync(x.out)) fail(ep.name, `音效文件 ${x.out} 不存在`);
+      if (typeof x.peakSec !== 'number') fail(ep.name, `音效 ${c} manifest 没有实测峰值 peakSec（node tools/sfx_peaks.mjs ${key}）`);
+      else if (Math.abs((ep.sfxPeaks?.[c] ?? -1) - x.peakSec) > .0005) fail(ep.name, `音效 ${c} 峰值：manifest ${x.peakSec}s ≠ 计划 SFX_PEAKS ${ep.sfxPeaks?.[c]}（重跑 tools/sfx_peaks.mjs 生成 src/plan/ep/<期名>.sfx.ts）`); } } }
+  console.log(`✓ ${ep.name} 音效峰值对齐：转场 whoosh ${nTrans} 个峰值落在视觉穿越帧（最大差 ${maxErr} 帧 ≤${SFX_PEAK_TOL}），起播 = 穿越帧 − 实测峰值偏移；裁头对齐 ${nClamp} 个；${SFX_SOFT_DUCK.join('/')} 默认 ${SFX_SOFT_DUCK.map((c) => SFX_CATS[c].gainDb).join('/')}dB、关键词处 ≤${kwDuckDb(SFX_SOFT_DUCK[0])}dB`);
   console.log(`✓ ${ep.name} 音效：${ev.length} 个全部对齐动作帧，≤${SFX_DENSITY.max}/秒，同类间隔 ≥${SFX_GAP_SAME} 帧，人声段 ${SFX_SPEECH.join('~')}dB，关键词处让位（${kws.length} 个关键词帧），来源 CC0 已记录；规则删掉 ${ep.sfxDropped.length} 个`);
 }
 // 8f 模板不内置音效：public/sfx 下只允许 ep/<期名>/
@@ -343,6 +391,16 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     if (i && bgs[i - 1] === b) fail(name, `第 ${i - 1}、${i} 段相邻连用背景 ${b}`);
   });
   for (const [b, n] of Object.entries(cnt)) if (n > BG_MAX_USE) fail(name, `背景 ${b} 用了 ${n} 次（>${BG_MAX_USE}）`);
+  // 12b 场景匹配（v6.0.2）：正片段（不含片头 / 收尾卡）按 kw → 文案 → 城市航拍兜底；匹配率 ≥ SCENE_MIN，或本期写 bgWhy；每个兜底都要有原因
+  const comp = [...FILMS, ...EPISODES].find((x) => x.name === name);
+  if (comp) {
+    const body = shots.map((s, i) => [s, i]).filter(([s, i]) => i && !isOutro(s));
+    const ms = body.map(([s]) => s.bgMatch), hit = ms.filter((m) => m && m.by !== 'fallback').length;
+    body.forEach(([s, i]) => { const m = s.bgMatch; if (!m) fail(name, `第 ${i} 段没有背景匹配记录`); else if (m.by === 'fallback' && !m.reason) fail(name, `第 ${i} 段背景兜底没写原因`); });
+    if (hit < body.length * SCENE_MIN && !comp.bgWhy) fail(name, `背景场景匹配 ${hit}/${body.length} 段（<${SCENE_MIN * 100}%），扩充 SCENE_MAP 或在本期写 bgWhy`);
+    if (fetched) { const seg = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, 'utf8')).segments; if (!Array.isArray(seg) || seg.length !== shots.length) fail(name, `manifest 没有逐段匹配记录 segments（重跑 fetch_bg）`); else seg.forEach((x, i) => { if (x.tag !== bgs[i] || (x.match?.word ?? null) !== (shots[i].bgMatch?.word ?? null)) fail(name, `manifest 第 ${i} 段匹配记录（${x.tag}/${x.match?.word}）和计划（${bgs[i]}/${shots[i].bgMatch?.word}）不一致，重跑 fetch_bg`); }); }
+    console.log(`✓ ${name} 场景匹配 ${hit}/${body.length} 段（${(hit / Math.max(1, body.length) * 100).toFixed(0)}% ≥${SCENE_MIN * 100}%${comp.bgWhy ? '，bgWhy：' + comp.bgWhy : ''}）：` + body.map(([s, i]) => `${i}${s.bg}${s.bgMatch?.by === 'fallback' ? '(兜底)' : `(${s.bgMatch?.by}:${s.bgMatch?.word})`}`).join(' '));
+  }
   if (miss.size && fetched) fail(name, `素材缺失：${[...miss].join(' ')}（重跑 tools/fetch_bg.sh）`);
   // 素材合规（老板 t168u）：manifest 每条要有人工标注；禁止非东亚人物、外国标志；航拍 ≥60%、有人物 ≤1 段
   if (fetched) {
@@ -389,6 +447,13 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     if (w >= 3 && !/strokeLinecap="round"/.test(t)) fail(`${f}:${ln}`, `装饰线 strokeWidth ${w} 没有圆头（硬直线截断）`);
     if (w >= 3 && BRIGHT.test(t) && !/(?:strokeOpacity|opacity)=/.test(t)) fail(`${f}:${ln}`, `亮色装饰线 strokeWidth ${w} 没有透明度（太亮太突兀）`);
   }
+  // 13b 占位标签（v6.0.2）：src 下所有 .ts/.tsx 的字符串字面量（组件默认数据、示例、计划）不得出现「因素一 / 要点一 / 第一点 / 选项A / Item 1 / FACTOR ONE…」
+  const allSrc = fs.readdirSync('src', {recursive: true}).filter((f) => /\.tsx?$/.test(f) && !/plan\/script\.ts$/.test(f)).map((f) => 'src/' + f);
+  const strs = (t) => [...t.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`|>([^<>{}\n]+)</g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]);
+  let nStr = 0;
+  const subTexts = new Set([...PLANS, ...STORY.map((x) => x.plan)].flatMap((p) => (p.subs ?? []).map((x) => x.text)));  // 字幕是口播原话，不当标签查
+  for (const f of allSrc) { const t = fs.readFileSync(f, 'utf8'); for (const x of strs(t)) { if (subTexts.has(x)) continue; nStr++; if (isPlaceholder(x)) fail(f, `占位标签「${x.trim().slice(0, 30)}」：标签必须从文案里来（2–${LABEL.max} 字），不许用因素一 / 要点一 / Item 1 这类占位`); } }
+  console.log(`✓ 占位标签：src 下 ${allSrc.length} 个文件 ${nStr} 个字符串无占位词（${PLACEHOLDER_RE.length} 条规则）`);
   console.log(`✓ 全模板文字规范：${nc} 个组件自带文字不复述示例字幕；环内字号 ≤ 内径 ${RING_H * 100}%；${nl} 条 SVG 线段已柔化（≥3px 圆头、亮色带透明度）`);
 }
 // 11 字幕不压组件：所有焦点框下沿 ≤ 960（字幕胶囊顶边约 972）——已含在安全区检查里
@@ -452,6 +517,71 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     if (process.env.HITS) console.log(hits);
     console.log(`✓ ${name} 开头节奏：片头 ${(iLen / 30).toFixed(2)}s，前 ${OPEN.win / 30}s 变化点 ${hits.length} 个（${fs_.join(' ')}），最大间隔 ${(maxGap / 30).toFixed(2)}s，前 ${OPEN.win / 30}s 内开始的镜头 ≤${OPEN.earlyShotMax / 30}s，前 ${OPEN.noHoldWin / 30}s 无定格`);
   }
+}
+
+// 16 开头钩子（v6.0.2）：首屏 0–hookEnd 帧大字钩子，从本期文案原文摘（去空格标点后是某句的连续片段），4–12 字；
+//    档位 冲突/损失/判断 > 带单位数字 > 问句，必须取到可用的最高档（降档要写 why）；与首屏同屏字幕重合 ≤40%；不引导关注、不用占位；口播期必须写进计划
+const flatT = (t) => t.replace(/[\s，,。.：:？?！!、；;"“”'‘’（）()]/g, '');
+for (const fm of [...FILMS, ...EPISODES]) {
+  const h = fm.hook, nm = fm.name, intro = fm.shots[0];
+  if (!h) { fail(nm, '没有开头钩子 hook（首屏大字）'); continue; }
+  if (EPISODES.includes(fm) && !fm.planned.hook) fail(nm, `口播期必须把 hook 写进本期计划（自动建议：${h.text}，第 ${h.line + 1} 句）`);
+  const n = readLen(h.text), src = fm.textLines[h.line] ?? '';
+  if (n < HOOK.minLen || n > HOOK.maxLen) fail(nm, `钩子「${h.text}」${n} 字，要求 ${HOOK.minLen}–${HOOK.maxLen} 字`);
+  if (!flatT(src).includes(flatT(h.text))) fail(nm, `钩子「${h.text}」不是第 ${h.line + 1} 句文案的原文片段：${src}`);
+  for (const k of fm.hookOn) { const d = dupWith(h.text, fm.textLines[k]); if (d > HOOK_DUP_MAX) fail(nm, `钩子「${h.text}」和首屏同屏字幕「${fm.textLines[k]}」重合 ${(d * 100).toFixed(0)}%（>${HOOK_DUP_MAX * 100}%）`); }
+  if (fm.hookOn.includes(h.line)) fail(nm, `钩子取自首屏正在念的第 ${h.line + 1} 句（会和字幕重复）`);
+  const best = hookCandidates(fm.textLines, fm.hookOn)[0], tier = hookTier(h.text, src);
+  if (tier === 9) fail(nm, `钩子「${h.text}」不是冲突/损失/判断、带单位数字或问句`);
+  else if (best && tier > best.tier && !h.why) fail(nm, `钩子「${h.text}」是第 ${tier} 档，文案里有更高档的「${best.text}」（第 ${best.tier} 档）；要降档请写 why`);
+  if (CTA_RE.test(h.text)) fail(nm, `钩子「${h.text}」含引导关注 / 互动词`);
+  if (isPlaceholder(h.text)) fail(nm, `钩子「${h.text}」是占位词`);
+  if (fm.intro.hookCard !== h.text) fail(nm, '片头没有用本期钩子（intro.hookCard）');
+  const hs = (intro.plan.hits ?? []).filter((x) => x.what.startsWith('钩子')).map((x) => x.f);
+  if (hs[0] !== HOOK.slam || hookEnd() > 48 || hookEnd() < 30) fail(nm, `钩子时间表不对：砸下 f${hs[0]}（应 f${HOOK.slam}），离场 f${hookEnd()}（应在 30–48 帧）`);
+  console.log(`✓ ${nm} 开头钩子「${h.text}」：${n} 字，第 ${tier} 档（${['', '冲突/损失/判断', '带单位数字', '问句'][tier]}），取自第 ${h.line + 1} 句原文，与首屏字幕重合 ≤${HOOK_DUP_MAX * 100}%，f${HOOK.slam} 砸下 → f${hookEnd()} 离场 → 标题 f${IT.titleAt} 落字${fm.planned.hook ? '' : '（自动摘取）'}${h.why ? '，降档理由：' + h.why : ''}`);
+}
+// 18 MG 标签（v6.0.2）：口播期每镜组件参数里的画面文字，按空格 / · / 、 切开的每个中文标签 2–6 字（超长的是句子，不算标签，由 8d 管），
+//    必须「从本段文案来」（≥60% 的字在本段及前后各一段台词里——标签常预告下一句 / 承接上一句——或在本期 syn 近义词表）；第 1 镜（总览）和结论镜可用全片文案；不许占位词
+for (const ep of EPISODES) {
+  let nt = 0;
+  const all = ep.subs.map((x) => x.text).join(' ');
+  ep.shots.forEach((s, i) => {
+    if (!i || isOutro(s)) return;
+    const scope = i === 1 || /结论$/.test(s.plan.id) ? all : [i - 1, i, i + 1].flatMap((g) => ep.groups[g] ?? []).map((k) => ep.subs[k].text).join(' ');
+    for (const t of shownTexts(s.props ?? {})) {
+      if (isPlaceholder(t)) fail(ep.name, `第 ${i} 镜标签「${t}」是占位词`);
+      for (const tok of labelTokens(t)) {
+        if (tok.length < LABEL.min || tok.length > LABEL.max) continue;
+        nt++;
+        if (!derived(tok, scope, ep.syn)) fail(ep.name, `第 ${i} 镜标签「${tok}」不是从本段文案来的（≥${LABEL.derive * 100}% 的字要在本段台词里，或登记 syn 近义词）：${scope.slice(0, 40)}`);
+      }
+    }
+  });
+  console.log(`✓ ${ep.name} MG 标签：${nt} 个 2–${LABEL.max} 字标签全部出自本段文案${ep.syn ? `（近义词 ${Object.keys(ep.syn).length} 条）` : ''}，无占位词`);
+}
+// 19 软收尾卡（v6.0.2）：署名句之后 2–3s（60–90 帧）；类型 预告/悬念/回顾；文字 4–16 字，≥60% 的字出自本期文案；
+//    钩子、收尾卡、MG 文字、口号一律不许引导关注 / 点赞 / 收藏 / 转发 / 私信等（违规风险）；字幕里出现只提示
+{
+  const scan = [['口号 BRAND.tagline', BRAND.tagline ?? '']];
+  for (const fm of [...FILMS, ...EPISODES]) {
+    const o = fm.outro, last = fm.shots[fm.shots.length - 1], nm = fm.name;
+    if (!o) { fail(nm, '没有软收尾卡 outro'); continue; }
+    if (EPISODES.includes(fm) && !fm.planned.outro) fail(nm, `口播期必须把 outro 写进本期计划（自动建议：${o.kind}「${o.text}」）`);
+    if (!OUTRO.kinds.includes(o.kind)) fail(nm, `收尾卡类型 ${o.kind} 不在 ${OUTRO.kinds.join('/')}`);
+    const n = readLen(o.text); if (n < OUTRO.minLen || n > OUTRO.maxLen) fail(nm, `收尾句「${o.text}」${n} 字，要求 ${OUTRO.minLen}–${OUTRO.maxLen}`);
+    const body = fm.textLines.filter((l) => !SIGNOFF_RE.test(l)).join('');
+    if (!derived(o.text, body)) fail(nm, `收尾句「${o.text}」不是从本期文案来的（≥60% 的字要在文案里）`);
+    if (SIGNOFF_RE.test(o.text)) fail(nm, `收尾句「${o.text}」重复署名句`);
+    if (!isOutro(last)) fail(nm, '收尾卡不是最后一镜');
+    else { const d = shotLen(last); if (d < OUTRO.min || d > OUTRO.max) fail(nm, `收尾卡 ${d} 帧，要求 ${OUTRO.min}–${OUTRO.max} 帧`); if ((last.subs ?? last.plan.subs ?? []).length) fail(nm, '收尾卡期间不许有字幕'); }
+    scan.push([`${nm} 收尾句`, o.text], [`${nm} 钩子`, fm.hook?.text ?? '']);
+    fm.shots.forEach((s, i) => { if (i) for (const t of shownTexts(s.props ?? {})) { scan.push([`${nm} 第 ${i} 镜 MG`, t]); if (!EPISODES.includes(fm) && isPlaceholder(t)) fail(nm, `第 ${i} 镜标签「${t}」是占位词`); } });
+    if (EPISODES.includes(fm)) for (const sb of fm.subs) if (CTA_RE.test(sb.text)) console.log(`⚠ ${nm} 字幕「${sb.text}」含引导词（口播原话不改，但画面上不要再强调）`);
+    console.log(`✓ ${nm} 软收尾卡：${o.kind}「${o.text}」${n} 字，${shotLen(last)} 帧（${(shotLen(last) / 30).toFixed(1)}s），fade 接在署名句后，出自文案，无引导关注`);
+  }
+  for (const [w, t] of scan) if (CTA_RE.test(t)) fail(w, `「${t}」含引导关注 / 互动词（${t.match(CTA_RE)[0]}），违规风险`);
+  console.log(`✓ 引导词禁用：${scan.length} 处画面文字（钩子 / 收尾卡 / MG / 口号）无关注、点赞、收藏、转发、三连、私信、加微等`);
 }
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');

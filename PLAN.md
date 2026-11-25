@@ -520,3 +520,15 @@
 3. **每句都标重点词**（字幕数据 `kw`，`KW_RULE`：1–2 个、2–6 字、≤40%、句中原词；`tools/sub_kw.mjs` 建议 + AI 核对；`tools/ep_subs.py` 从 `fix.json` 的 `kw` 写进字幕数据；音效「关键词让位」也改按 `kw` 首字帧）。
 4. **背景虚化降 30%**：`gblur σ10 → σ7`（`BG_BLUR`，`src/plan/bgmap.ts`；`tools/fetch_bg.mjs` 使用并写进 manifest `blurSigma`）；压暗调色、`dim`、提亮 20% 不变。旧素材 plan:check 提示重跑 `fetch_bg`。
 5. 新增组件动作帧登记：PE01（首付目标线 18、存款柱 40、缺口标签 72），用于开头节奏统计和音效对齐。
+
+## 十八、v6.0.2（老板 t185u，本地分支 `v6.0.2-preview`，未推送）
+
+目标：所有改动都是通用机制，适配任何房产科普文案；不按某一期的内容改。
+
+1. **开头钩子**（`src/plan/script.ts` HOOK、`Intro.tsx`）：首屏 0–44 帧大字钩子，从本期文案原文摘（冲突/损失/判断 > 带单位数字 > 问句，4–12 字，不与首屏字幕重合 >40%），3 帧砸下配 hit（峰值对齐），34 帧冲过镜头，标题 40 帧起落字、66 帧落定。计划字段 `hook: {text, line, why?}`。plan:check 16。开头节奏（15）数值不变且仍通过。
+2. **音效峰值对齐**（`tools/sfx_peaks.mjs`、`planSfx`）：每个音效文件实测峰值偏移写进 manifest 和 `src/plan/ep/<期名>.sfx.ts`；起播 = 动作帧 − 峰值偏移，转场动作帧 = 视觉穿越帧（衔接中点），容差 ±2 帧；必要时裁头（skip）。whoosh_pan −21→−19dB、shimmer −22→−20dB，关键词处 ≤−23dB。plan:check 8e。
+3. **MG 标签**：禁止占位标签（`PLACEHOLDER_RE`，全 src 字符串 + 每期参数）；标签 2–6 字、≥60% 字出自本段及相邻段台词或本期 `syn`。S1 三卡、S6a 的「因素一/二/三/四」默认值已改成取自示例字幕的短词，S1 新增 `tags` 参数（不给就不显示角标）。plan:check 13b / 18。
+4. **背景场景匹配**（`SCENE_MAP`）：kw → 文案 → 具体房产场景 → 标签，城市航拍兜底并写原因；匹配率 ≥70% 或 `bgWhy`；manifest 记每段匹配；新增 6 个场景标签；计划阶段守航拍预算。禁令、≥1080p、每期现下、不内置素材不变。plan:check 12b。`fetch_bg.mjs --reuse-raw` 可复用本期已下载原片。
+5. **软收尾卡**（`OutroCard`、`mkOutro`）：署名后 2–3s（默认 75 帧），预告 / 悬念 / 一句话回顾，文字出自文案；严禁引导关注点赞等（`CTA_RE`，钩子/收尾卡/MG/口号都查）。成片长 = 音频 + 收尾卡。plan:check 19。
+6. 反例测试 `scripts/plan-neg.mjs`（`npm run plan:neg`）。
+

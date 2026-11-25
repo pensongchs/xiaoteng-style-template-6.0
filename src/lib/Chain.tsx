@@ -60,7 +60,7 @@ const Wrap: React.FC<{shots: Shot[]; i: number; label?: string}> = ({shots, i, l
 };
 /** 串联：各镜按衔接重叠；字幕由外层按「衔接中点」切换，始终单行。
  *  subs（口播期）：整条片的字幕按音频时间码（绝对帧）显示，不再跟镜头走；audio：本期原声 */
-export const Chain: React.FC<{shots: Shot[]; labels?: string[]; subs?: Plan['subs']; audio?: string; sfx?: {frame: number; src: string; gainDb: number}[]}> = ({shots, labels, subs, audio, sfx}) => {
+export const Chain: React.FC<{shots: Shot[]; labels?: string[]; subs?: Plan['subs']; audio?: string; sfx?: {frame: number; src: string; gainDb: number; skip?: number}[]}> = ({shots, labels, subs, audio, sfx}) => {
   const f = useCurrentFrame(), {st} = chainStarts(shots);
   let k = 0;
   for (let i = 1; i < shots.length; i++) if (f >= st[i] + shots[i].inTrans!.len / 2) k = i;
@@ -68,6 +68,6 @@ export const Chain: React.FC<{shots: Shot[]; labels?: string[]; subs?: Plan['sub
     {shots.map((s, i) => <Sequence key={i} from={st[i]} durationInFrames={shotLen(s)}><Wrap shots={shots} i={i} label={labels?.[i]} /></Sequence>)}
     {subs ? <Subs plan={{...shots[0].plan, subs}} frame={f} /> : <Subs plan={shots[k].subs ? {...shots[k].plan, subs: shots[k].subs!} : shots[k].plan} frame={f - st[k] + (shots[k].trim ?? 0)} />}
     {audio && <Html5Audio src={staticFile(audio)} />}
-    {sfx?.map((e, i) => <Sequence key={`sfx${i}`} from={e.frame} layout="none"><Html5Audio src={staticFile(e.src)} volume={Math.pow(10, e.gainDb / 20)} /></Sequence>)}
+    {sfx?.map((e, i) => <Sequence key={`sfx${i}`} from={e.frame} layout="none"><Html5Audio src={staticFile(e.src)} volume={Math.pow(10, e.gainDb / 20)} {...(e.skip ? {trimBefore: e.skip} : {})} /></Sequence>)}
   </AbsoluteFill>;
 };

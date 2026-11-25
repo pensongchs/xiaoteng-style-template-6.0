@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+/** v6.0.2 反例测试：每条新规则故意改坏一处，plan:check 必须不通过并报出对应原因（需要口播期的用例在没有口播期的工程里跳过）。
+ *  用法：node --no-warnings scripts/plan-neg.mjs   （在模板目录或任一期工程目录里跑） */
+import {spawnSync} from 'node:child_process';
+import {EPISODES} from '../src/plan/episodes.ts';
+import {isPlaceholder, hookTier, derived, CTA_RE} from '../src/plan/script.ts';
+const CASES = [
+  ['hook_missing', /没有开头钩子/], ['hook_long', /要求 4–12 字/], ['hook_not_verbatim', /不是第 \d+ 句文案的原文片段/], ['hook_dup_subtitle', /首屏同屏字幕|首屏正在念/],
+  ['hook_low_tier', /更高档/], ['hook_cta', /引导关注/], ['hook_not_in_plan', /必须把 hook 写进/, true],
+  ['sfx_peak_off', /峰值 f\d+ 没对齐转场穿越帧/, true], ['sfx_old_start', /没对齐转场穿越帧/, true], ['sfx_peak_mismatch', /峰值偏移 \d+ 帧 ≠ 本期实测|manifest .* ≠ 计划 SFX_PEAKS/, true], ['sfx_too_loud', /电平 .* 越界/, true],
+  ['label_placeholder', /占位词/], ['label_not_derived', /不是从本段文案来的/, true],
+  ['bg_low_match', /背景场景匹配 0\//], ['bg_no_record', /没有背景匹配记录/],
+  ['outro_missing', /没有软收尾卡/], ['outro_cta', /引导关注 \/ 互动词/], ['outro_long', /要求 4–16/], ['outro_not_derived', /不是从本期文案来的/], ['outro_bad_kind', /收尾卡类型/],
+  ['tagline_cta', /口号 BRAND.tagline/],
+];
+let bad = 0, run = 0, skip = 0;
+for (const [c, re, needEp] of CASES) {
+  if (needEp && !EPISODES.length) { skip++; console.log(`- ${c}：本工程没有口播期，跳过`); continue; }
+  run++;
+  const r = spawnSync('node', ['--no-warnings', 'scripts/plan-check.mjs'], {env: {...process.env, PLAN_NEG: c}, encoding: 'utf8'}), out = r.stdout + r.stderr;
+  const errs = out.split('\n').filter((l) => l.startsWith('✗')), hit = errs.find((l) => re.test(l));
+  if (r.status === 0 || !hit) { bad++; console.error(`✗ ${c}：${r.status === 0 ? 'plan:check 居然通过了' : '没报出预期原因 ' + re}`); } else console.log(`✓ ${c}：被拦下（${hit.trim().slice(0, 100)}）`);
+}
+// 纯函数反例
+const unit = [
+  ['占位词 因素一', isPlaceholder('因素一')], ['占位词 FACTOR ONE', isPlaceholder('FACTOR ONE')], ['占位词 第二点', isPlaceholder('第二点')], ['占位词 Item 3', isPlaceholder('Item 3')],
+  ['真标签 不算占位', !isPlaceholder('低层挡光')], ['长台词不算占位', !isPlaceholder('第三个最容易被忽略的是视野')],
+  ['钩子档位 冲突=1', hookTier('别被建筑面积骗了') === 1], ['钩子档位 数字=2', hookTier('等梯不超 2 分钟') === 2], ['钩子档位 问句=3', hookTier('这套房还能买吗', '这套房还能买吗？') === 3], ['钩子档位 平叙=9', hookTier('今天聊聊楼层') === 9],
+  ['标签派生 命中', derived('先算价差', '二手房先算价差再出手')], ['标签派生 不命中', !derived('学区划片', '新房规则改写')], ['标签近义词', derived('房龄', '楼龄老的房子', {房龄: '楼龄'})],
+  ...['关注', '点赞', '收藏', '转发', '三连', '点个关注', '记得关注', '私信', '加微', 'follow me'].map((w) => [`CTA ${w}`, CTA_RE.test(w)]), ['CTA 不误伤', !CTA_RE.test('先算月供再出手')],
+];
+for (const [n, ok] of unit) { run++; if (!ok) { bad++; console.error(`✗ ${n}`); } }
+console.log(`${bad ? '✗' : '✓'} 反例 ${run} 条（${unit.length} 条纯函数 + ${run - unit.length} 条注入 plan:check）${bad ? `，${bad} 条没拦住` : '全部被拦下'}${skip ? `；跳过 ${skip} 条（无口播期）` : ''}`);
+process.exit(bad ? 1 : 0);
