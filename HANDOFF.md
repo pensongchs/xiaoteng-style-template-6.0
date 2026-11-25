@@ -43,11 +43,12 @@
 - 仓库里没有任何一期的台词、音频、背景素材、音效或成片；`src/plan/episodes.ts` 默认为空。`references/` 只新增 4 张最终关键帧（08–11，样片 A）。
 - 校验：`npx tsc --noEmit -p .` 通过；`npm run plan:check` 全部通过（模板本身 + 一期口播样例在仓库外的副本里跑，见提交说明）。
 
-## v6.0.2 预览（2026-11-25，本地分支，未推送）
+## v6.0.2（2026-11-25，已合并 main、tag v6.0.2）
 
-- 分支 `v6.0.2-preview`（从 main `8d3185b` / tag `v6.0.1` 拉出）；**没有推送、没有打 tag**，main 和 v6.0.1 原样不动。老板不满意：`git checkout main` 即回到 v6.0.1，`git branch -D v6.0.2-preview` 删掉预览分支。
+- 老板 t187u 同意推送：`v6.0.2-preview` fast-forward 合并进 main，打 tag `v6.0.2`；需要回退用 tag `v6.0.1`（`8d3185b`）：`git checkout v6.0.1`。
 - SKILL 标题仍为「小滕风格模板6.0」，frontmatter `version: 6.0.2`；`package.json` version 6.0.2。
 - 改动明细见 README「更新记录 v6.0.2」、PLAN.md 第十八节、SKILL.md 第十五节；新文件 `src/plan/script.ts`、`src/plan/outro.ts`、`src/scenes/OutroCard.tsx`、`tools/sfx_peaks.mjs`、`scripts/plan-neg.mjs`。
 - 仓库里仍然没有任何一期的台词、音频、素材、音效、峰值文件、亮度文件或预览。
+- `references/` 新增 12–17 六张 6.0.2 最终关键帧，删掉已过时的 08（6.0.1 片头首帧，没有钩子）。
 - 预览后修订（老板 t186u，第二个 commit）：收尾卡亮度跟正片走（`bgLuma` / `OUTRO_LOOK`）、素材避开宗教建筑（`religiousBuildings`）、`LEXICON` 通用语义类别。每期下载素材后 fetch_bg 会自动生成 `src/plan/ep/<期名>.bg.ts`，本期计划里写 `bgLuma: BG_LUMA`（不提交）。
 
