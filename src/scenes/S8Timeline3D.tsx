@@ -15,7 +15,8 @@ const STEPS = [
 const ORANGE = '#FF8A3D';
 const CW = 460, CH = 320, RAISE = 96, OFF = 380;
 const cl = (v: number) => Math.max(0, Math.min(1, v));
-export const S8Timeline3D: React.FC = () => {
+/** 内容参数：4 个步骤的中文（只换文字，配图不变） */
+export const S8Timeline3D: React.FC<{steps?: string[]}> = ({steps}) => {
   const f = useCurrentFrame();
   const cam = useCam(S8);
   const ro = track(f, S8.opacity.ribbon);
@@ -41,7 +42,7 @@ export const S8Timeline3D: React.FC = () => {
       const co = track(f, S8.opacity[`card${i}`]);
       const x = 960 + n.side * OFF;
       const col = i < 2 ? C.ice : ORANGE;
-      const s = STEPS[i];
+      const s = {...STEPS[i], cn: steps?.[i] ?? STEPS[i].cn};
       return <React.Fragment key={i}>
         {/* 波纹：躺在地面 */}
         <div style={{position: 'absolute', left: 960 - 130, top: S8_FLOOR - 130, width: 260, height: 260, borderRadius: '50%', border: `3px solid ${col}`, opacity: rip * pass,

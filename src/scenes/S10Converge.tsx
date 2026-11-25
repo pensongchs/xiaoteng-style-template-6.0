@@ -13,12 +13,13 @@ const ICONS = Array.from({length: S10_N}, (_, i) => {
   return {x: S10_CENTER.x + Math.cos(ang) * r * 1.15, y: S10_CENTER.y + Math.sin(ang) * r * .62, z: -260 + rnd() * 420, size: 42 + rnd() * 34, delay: rnd() * S10_SUCK.spread};
 });
 const Person: React.FC<{s: number}> = ({s}) => <svg width={s} height={s} viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.2" fill="rgba(214,228,255,.9)" /><path d="M3.5 22c0-5 3.8-8.2 8.5-8.2s8.5 3.2 8.5 8.2z" fill="rgba(214,228,255,.9)" /></svg>;
-export const S10Converge: React.FC = () => {
+/** 内容参数：中心下方的数字和说明；num=null 时只显示说明（只换文字） */
+export const S10Converge: React.FC<{num?: number | null; unit?: string; label?: string}> = ({num = 120, unit = '万', label = '人口净流入'}) => {
   const f = useCurrentFrame();
   const {x: cx, y: cy, d} = S10_CENTER;
   const io = track(f, S10.opacity.icons), co = track(f, S10.opacity.center);
   const absorbed = ICONS.filter((ic) => prog(f, S10_SUCK.from + ic.delay, S10_SUCK.dur, 'dive') >= 1).length / S10_N;
-  const n = Math.round(120 * prog(f, 44, 70, 'soft'));
+  const n = Math.round((num ?? 0) * prog(f, 44, 70, 'soft'));
   return <Stage plan={S10} bg="city" threeD bgDim={.1}>
     {ICONS.map((ic, i) => {
       const t = prog(f, S10_SUCK.from + ic.delay, S10_SUCK.dur, 'dive');
@@ -36,9 +37,9 @@ export const S10Converge: React.FC = () => {
       </div>
     </div>
     <div style={{position: 'absolute', left: cx - 300, width: 600, top: cy + d / 2 + 36, textAlign: 'center', opacity: track(f, S10.opacity.num)}}>
-      <span style={{fontFamily: F.num, fontWeight: 700, fontSize: 96, lineHeight: 1, color: 'transparent', backgroundImage: ICE_TEXT, backgroundClip: 'text', WebkitBackgroundClip: 'text'}}>+{n}</span>
-      <span style={{fontFamily: F.cn, fontWeight: 700, fontSize: 40, color: C.gold, marginLeft: 8}}>万</span>
-      <div style={{fontFamily: F.cn, fontWeight: 700, fontSize: 26, color: C.mute, marginTop: 10}}>五年净流入人口</div>
+      <span style={{fontFamily: F.num, fontWeight: 700, fontSize: 96, lineHeight: 1, color: 'transparent', backgroundImage: ICE_TEXT, backgroundClip: 'text', WebkitBackgroundClip: 'text'}}>{num == null ? '' : `+${n}`}</span>
+      <span style={{fontFamily: F.cn, fontWeight: 700, fontSize: 40, color: C.gold, marginLeft: 8}}>{num == null ? '' : unit}</span>
+      <div style={{fontFamily: F.cn, fontWeight: 700, fontSize: num == null ? 44 : 26, color: num == null ? C.text : C.mute, marginTop: num == null ? -60 : 10}}>{label}</div>
     </div>
   </Stage>;
 };

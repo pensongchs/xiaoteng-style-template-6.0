@@ -1,4 +1,6 @@
+node_modules
 node_modules/
+previews_work/
 out/
 previews/
 work/
@@ -7,3 +9,6 @@ public/video/ep/*
 *.log
 .DS_Store
 __pycache__/
+public/audio/
+public/sfx/ep/*
+!public/sfx/ep/.gitkeep

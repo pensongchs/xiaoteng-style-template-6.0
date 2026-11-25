@@ -1,4 +1,5 @@
 import React from 'react';
+import {RINGS} from '../plan/textfit';
 import {useCurrentFrame} from 'remotion';
 import {Stage} from '../lib/Stage';
 import {Glass, Kicker, Photo} from '../lib/ui';
@@ -33,7 +34,7 @@ export const S4DataCard: React.FC = () => {
             <circle r={R} fill="none" stroke="url(#ring)" strokeWidth={18} strokeLinecap="round" strokeDasharray={`${L * arc} ${L}`} transform="rotate(-90)" />
             <defs><linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={C.iceHi} /><stop offset="1" stopColor={C.iceDeep} /></linearGradient></defs>
             <line x1={(R - 22) * Math.cos(ang)} y1={(R - 22) * Math.sin(ang)} x2={(R + 22) * Math.cos(ang)} y2={(R + 22) * Math.sin(ang)} stroke={C.gold} strokeWidth={3} strokeLinecap="round" opacity={tick} />
-            <text y={12} textAnchor="middle" fontFamily={F.cn} fontWeight={700} fontSize={40} fill={C.text}>安全线</text>
+            <text y={12} textAnchor="middle" fontFamily={F.cn} fontWeight={700} fontSize={RINGS['S4-DataCard'].font} fill={C.text}>安全线</text>
           </g>
         </svg>
       </Glass>

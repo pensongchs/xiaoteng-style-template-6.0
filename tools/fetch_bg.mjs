@@ -13,16 +13,18 @@
  *   2. 每个用到的标签找一条 1080p+ 素材，顺序：picks 手填 > Pexels API（PEXELS_API_KEY）> Pixabay API（PIXABAY_API_KEY）。
  *      没有 key 时由 AI 用网页搜索按 queries 在 Pexels / Pixabay 上找，把 {provider, id, title, author, url} 填进 picks 再跑。
  *   3. 下载到 work/stock_raw/<期名>/（截 ≤24s 1080p，原片不留），处理成 public/video/ep/<期名>/<tag>.mp4
- *      （12s · 30fps · 1920×1080 · gblur σ10 · 轻压暗），写 manifest.json 记来源。同一期里同一条素材不重复用于两个标签。
+ *      （12s · 30fps · 1920×1080 · gblur σ7（BG_BLUR，v6.0.1 由 σ10 降 30%）· 轻压暗），写 manifest.json 记来源。同一期里同一条素材不重复用于两个标签。
  */
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {FILMS, STORY_BG} from '../src/plan/compose.ts';
-import {BG_RULES, BG_TAGS, SEARCH_GUIDE, epKey} from '../src/plan/bgmap.ts';
+import {EPISODES} from '../src/plan/episodes.ts';
+import {BG_RULES, BG_TAGS, SEARCH_GUIDE, BG_BLUR, BG_EQ, epKey} from '../src/plan/bgmap.ts';
 
 const [ep, flag] = process.argv.slice(2);
 const eps = Object.fromEntries([...FILMS.map((f) => [epKey(f.name), f.shots.map((s, i) => ({bg: s.bg, text: i ? f.log[i - 1].para : (s.plan.subs ?? []).map((x) => x.text).join(' ')}))]),
-  ['Story-这套房值不值得买', STORY_BG.map((s) => ({bg: s.bg, text: (s.subs ?? s.plan.subs ?? []).map((x) => x.text).join(' ')}))]]);
+  ['Story-这套房值不值得买', STORY_BG.map((s) => ({bg: s.bg, text: (s.subs ?? s.plan.subs ?? []).map((x) => x.text).join(' ')}))],
+  ...EPISODES.map((e) => [epKey(e.name), e.shots.map((s, i) => ({bg: s.bg, text: e.groups[i].map((k) => e.subs[k].text).join(' / ')}))])]);
 if (!eps[ep]) { console.error(`期名不对，可选：${Object.keys(eps).join(' / ')}`); process.exit(1); }
 const work = `work/ep/${ep}`, raw = `work/stock_raw/${ep}`, out = `public/video/ep/${ep}`;
 for (const d of [work, raw, out]) fs.mkdirSync(d, {recursive: true});
@@ -75,10 +77,10 @@ for (const t of tags) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', dl, '-t', '24', '-an', '-vf', 'scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', rf]);
   fs.rmSync(dl);
   const slow = Math.max(1, 12 / Math.min(dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=10,eq=brightness=-0.03:saturation=0.82:contrast=0.96`,
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
   if (p.reviewed === false) console.warn(`⚠ ${t}：API 自动选中，还没人工看画面标注 people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag，plan:check 会报错；看过后把标注填进 picks 再跑`);
-  manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of};
+  manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of, blurSigma: BG_BLUR.sigma};
   console.log(`✓ ${t} ← ${p.provider}#${p.id}「${p.title ?? ''}」${p.author ?? ''} ${w}×${h} ${dur.toFixed(1)}s`);
 }
 fs.writeFileSync(`${out}/manifest.json`, JSON.stringify({ep, fetched: new Date().toISOString(), segments: segments.map((s) => ({i: s.i, tag: s.tag, keywords: s.keywords})), sources: manifest}, null, 1));

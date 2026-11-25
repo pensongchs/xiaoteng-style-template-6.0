@@ -16,17 +16,24 @@ import {PE_PLANS} from './pe.ts';
 import {MG33R, STORY, type Shot, type TransKind} from './reel.ts';
 import {bgCandidates, CITY, epBgSrc, epKey, pickBgs, type Theme} from './bgmap.ts';
 import {COMP_BG} from './compbg.ts';
-import {INTRO_A, INTRO_B, INTRO_A_SPEC, INTRO_B_SPEC, keyPoint, type IntroSpec} from './intro.ts';
+import {planSfx, type SfxEvent} from './sfx.ts';
+import {autoKw} from './subkeys.ts';
+import {INTRO_A, INTRO_B, INTRO_A_SPEC, INTRO_B_SPEC, IT, keyPoint, mkIntro, type IntroSpec} from './intro.ts';
 
 export type Rel = 'detail' | 'parallel' | 'turn' | 'summary' | 'next';
 export const REL_RULES: {re: RegExp; rel: Rel}[] = [
-  {re: /^(所以|总之|结论|记住|一句话)/, rel: 'summary'},
+  {re: /^(所以|总之|结论|记住|一句话|说到底)/, rel: 'summary'},
   {re: /^(具体|算一下|细看|拆开|比如|举个例子)/, rel: 'detail'},
-  {re: /^(第[一二三四五]招|其次|再看|另外|还有|同时)/, rel: 'parallel'},
+  {re: /^(第[一二三四五]|其次|再看|另外|还有|同时)/, rel: 'parallel'},
   {re: /^(但|注意|还要避开|不过|可是|小心)/, rel: 'turn'},
 ];
 export const REL_TRANS: Record<Rel, TransKind> = {detail: 'expand', parallel: 'pan', turn: 'cross', summary: 'gather', next: 'cross'};
 export const LEXICON: {re: RegExp; id: string}[] = [
+  // t173u 扩展（新话题只映射到已有组件；放在前面，避免被「得房率/楼龄/利率」等通用词抢走）
+  {re: /四个核心判断|几个判断/, id: 'MG38-Checklist'}, {re: /封顶预售|现房新规|新房规则/, id: 'S8-Timeline3D'}, {re: /看似便宜|实则/, id: 'MG31-HighlightStrike'},
+  {re: /新标准|旧产品/, id: 'MG42-VsSplit'}, {re: /成交主力|二手房.*主力/, id: 'MG15-FoldOpen'}, {re: /价差|降了多少/, id: 'S5-FlipCompare'},
+  {re: /拉开.*距离|缺乏竞争力/, id: 'MG40-DecisionTree'}, {re: /普涨|板块.*调整/, id: 'MG27-DistrictHighlight'}, {re: /密集换手|抛压/, id: 'S10-Converge'},
+  {re: /远郊|三四线|库存.*高企/, id: 'MG39-ProsConsScale'}, {re: /标尺/, id: 'S1-ThreeFactors'}, {re: /顶格负债|备用金/, id: 'MG19-RingGauge'},
   {re: /首付.*(差|不够)|首付三成/, id: 'PE01-DownPayment'}, {re: /公积金|组合贷/, id: 'MG23-DonutSplit'}, {re: /利率/, id: 'PE04-RateDial'},
   {re: /一年就是|月供.*一年/, id: 'PE03-MonthlyCalendar'}, {re: /占收入|安全线|35%/, id: 'MG19-RingGauge'}, {re: /利息|本息/, id: 'PE02-LoanInterest'},
   {re: /得房率|套内|公摊/, id: 'PE06-UsableArea'}, {re: /单价/, id: 'PE20-UnitVsTotal'}, {re: /高中低|三个区/, id: 'MG41-FloorSection'},
@@ -43,6 +50,7 @@ const TRIM: Record<string, number> = {'MG19-RingGauge': 28, 'MG20-MortgageCalc':
 /** 出场锚点（下一镜从这个元素长出来）；默认取最后一个焦点框 */
 const ANCHOR: Record<string, Rect> = {
   'MG23-DonutSplit': {x: 964, y: 650, w: 460, h: 56}, 'MG41-FloorSection': {x: FLOOR.x, y: floorY(FLOOR.pick) - 13, w: FLOOR.w, h: 26},
+  'S8-Timeline3D': {x: 900, y: 500, w: 120, h: 80}, // 3D 时间线无焦点框：取色带末端（画面中央）
   'PE12-ViewScape': {x: 1200, y: 350, w: 240, h: 150}, 'PE03-MonthlyCalendar': {x: 420, y: 716, w: 300, h: 100}, 'PE04-RateDial': {x: 1060, y: 406, w: 420, h: 130},
 };
 export const ALL_PLANS: Plan[] = [...PLANS, ...MG_PLANS, MG33R, ...PE_PLANS];
@@ -70,7 +78,7 @@ export const compose = (name: string, sc: Script): Composed => {
     const len = kind === 'cross' ? 16 : 18, trim = rel === 'summary' ? 10 : TRIM[plan.id] ?? 12;
     // 字幕：从衔接中点到镜头末尾前 8 帧，按字数分配
     const w0 = trim + len / 2, w1 = plan.duration - 8, tot = lines.reduce((a, l) => a + lineFrames(l), 0);
-    let acc = w0; const subs = lines.map((text) => { const from = Math.round(acc); acc += (w1 - w0) * lineFrames(text) / tot; return {from, to: Math.round(acc), text}; });
+    let acc = w0; const subs = lines.map((text) => { const from = Math.round(acc); acc += (w1 - w0) * lineFrames(text) / tot; return {from, to: Math.round(acc), text, kw: autoKw(text)}; });  // 示例样片：重点词用建议器（口播期必须在字幕数据里写 kw）
     subs[subs.length - 1].to = plan.duration;
     const a = prev.anchor as Rect;
     const at = kind === 'pan' ? undefined : kind === 'expand' ? a : {x: a.x + (a.w ?? 0) / 2, y: a.y + (a.h ?? 0) / 2};
@@ -90,6 +98,64 @@ export const compose = (name: string, sc: Script): Composed => {
 export const withBgs = (shots: Shot[], ep: string): Shot[] => {
   const bgs = pickBgs(shots.map((s) => { const t = (s.subs ?? s.plan.subs ?? []).map((x) => x.text).join(' '); const d = COMP_BG[s.plan.id]; return [...bgCandidates(t), ...(d ? [d] : [])]; }));
   return shots.map((s, i) => ({...s, bg: bgs[i], bgSrc: epBgSrc(ep, bgs[i])}));
+};
+
+/** 口播期（真实音频时间码）：字幕行来自 tools/ep_subs.py（逐字对齐），groups 把行分成镜头（第 0 组 = 片头 = 文案首句）；
+ *  镜头起止 = 该组首句起点/下一组首句起点，衔接中点正好落在句子分界上；props 只换组件里的文字（版式动效不变）。 */
+export type TimedLine = {from: number; to: number; text: string; starts?: number[]; cf?: number[]; kw?: string[]};  // cf：逐字帧（去标点后每个字的起始帧，只给音效对齐用）；kw：本句重点词（必填，1–2 个，见 subkeys.ts KW_RULE）
+/** beats：组内关键动作对齐台词——组件第 at 帧要落在第 line 行（第 phrase 个短语）的起点；动作早了就在动作前定格等台词，动作晚了就多裁进场（保留 ≥24 帧铺垫） */
+export type Beat = {at: number; line: number; phrase?: number};
+/** cues：组件内「随台词点亮」——props.cues = 行号（或 [行号, 短语号]）列表，编排器换算成组件自己的帧 props.cueAt（已扣掉进场裁剪和定格）
+ *  badges：四段式文案的统一编号角标（如 1/4 新房）——键 = 组号 */
+export type TimedScript = {intro: IntroSpec; introPlan?: Plan; lines: TimedLine[]; groups: number[][]; total: number; audio: string; props?: Record<number, Record<string, unknown>>; beats?: Record<number, Beat>;
+  badges?: Record<number, {n: number; of: number; cn: string}>};
+export type TimedComposed = Composed & {subs: TimedLine[]; total: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]};
+export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
+  const used = new Set<string>(), log: Composed['log'] = [];
+  const paras = sc.groups.slice(1).map((g) => g.map((k) => sc.lines[k].text).join(' / '));
+  const rels = paras.map((p, i) => (i === 0 ? 'next' : relOf(p)) as Rel), kinds = rels.map((r) => REL_TRANS[r]), lens = kinds.map((k) => (k === 'cross' ? 16 : 18));
+  const B = sc.groups.slice(1).map((g) => sc.lines[g[0]].from);           // 每段首句起点 = 分界
+  const st = [0, ...B.map((b, i) => b - lens[i] / 2)];                     // 镜头起点（衔接中点落在分界上）
+  const en = [...B.map((b, i) => b + lens[i] / 2), sc.total];              // 镜头终点
+  // 片头（v6.0.1）：按首组台词长度直接生成 96–120 帧的紧凑片头（不再「5s 片头 + 定格补足」）；首组超过 4s 时仍会补定格，plan:check 第 15 项判不合格 → 首组只放第一句
+  const introDur = en[0], introPlan = mkIntro(sc.intro, introDur), extra = introDur - introPlan.duration;
+  const shots: Shot[] = [{plan: introPlan, dur: introDur, ...(extra > 0 ? {hold: {at: IT.fly + IT.push + 4, len: extra}} : {})}];
+  let prev: {anchor: Rect | {x: number; y: number}} = {anchor: keyPoint(sc.intro)};
+  paras.forEach((para, i) => {
+    const rel = rels[i], kind = kinds[i], len = lens[i];
+    let plan: Plan, comp: string | undefined, props: Record<string, unknown> | undefined;
+    if (rel === 'summary') {
+      const body = para.replace(/^[^：:，,]*[：:，,]/, ''), words = body.split(/[，, /]+/).map((w) => w.trim()).filter(Boolean).slice(0, 2);
+      plan = {...MG33R, id: `${name}-结论`}; comp = 'MG33-QuoteCard'; props = {words};
+    } else {
+      const hit = LEXICON.find((l) => l.re.test(para) && !used.has(l.id));
+      if (!hit) throw new Error(`「${para}」没匹配到组件`);
+      used.add(hit.id); plan = byId[hit.id];
+    }
+    const own = sc.props?.[i + 1]; if (own) props = {...props, ...own};
+    let trim = rel === 'summary' ? 10 : TRIM[plan.id] ?? 12; const a = prev.anchor as Rect;
+    const at = kind === 'pan' ? undefined : kind === 'expand' ? a : {x: a.x + (a.w ?? 0) / 2, y: a.y + (a.h ?? 0) / 2};
+    const bt = sc.beats?.[i + 1], ln = bt && sc.lines[bt.line];
+    let wait = ln ? ln.from + (ln.starts?.[bt.phrase ?? 0] ?? 0) - (st[i + 1] + bt.at - trim) : 0;
+    if (bt && wait < 0) { const skip = Math.min(-wait, Math.max(0, bt.at - 24 - trim)); trim += skip; wait = 0; } // 动作来得太晚：进场多裁几帧（保留 ≥24 帧铺垫）
+    const hold = bt && wait > 0 ? {at: Math.max(0, bt.at - trim - 4), len: Math.round(wait)} : undefined;
+    if (props?.cues) {
+      const toComp = (abs: number) => { const lf = abs - st[i + 1]; return (hold && lf >= hold.at ? Math.max(hold.at, lf - hold.len) : lf) + trim; };
+      const {cues, ...rest} = props as {cues: (number | [number, number])[]};
+      props = {...rest, cueAt: cues.map((c) => { const [k, ph] = Array.isArray(c) ? c : [c, 0]; const l = sc.lines[k]; return Math.round(toComp(l.from + (l.starts?.[ph] ?? 0))); })};
+    }
+    const badge = sc.badges?.[i + 1];
+    shots.push({plan, trim, comp, props, dur: en[i + 1] - st[i + 1], inTrans: {kind, len, at}, ...(hold ? {hold} : {}), ...(badge ? {badge} : {})});
+    log.push({para, id: comp ? `${comp}（结论）` : plan.id, rel, trans: kind});
+    prev = {anchor: anchorOf(plan)};
+  });
+  const cands: Theme[][] = [
+    [...bgCandidates(sc.intro.hook + sc.intro.title).filter((t) => CITY.includes(t)), 'cbd'],
+    ...paras.map((para, i) => { const d = COMP_BG[shots[i + 1].plan.id]; return [...bgCandidates(para), ...(d ? [d] : [])]; }),
+  ];
+  pickBgs(cands).forEach((bg, i) => { shots[i].bg = bg; shots[i].bgSrc = epBgSrc(epKey(name), bg); if (i) log[i - 1].bg = bg; });
+  const {events, dropped} = planSfx(shots, sc.lines);
+  return {name, shots, log, subs: sc.lines, total: sc.total, audio: sc.audio, groups: sc.groups, intro: sc.intro, sfx: events, sfxDropped: dropped};
 };
 
 /** 【示例】样片 A 文案与数字都是房产科普示例数据，不代表真实楼盘；每期换成本期文案 */

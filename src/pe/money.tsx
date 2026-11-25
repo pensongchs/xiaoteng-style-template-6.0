@@ -22,7 +22,7 @@ export const PeDownPayment: React.FC = () => {
         <rect x={x} y={top} width={w} height={H} rx={14} fill="rgba(255,255,255,.04)" stroke={C.gold} strokeOpacity={.25 + .5 * tgt} />
         <rect x={x + 8} y={y0 - 8 - (hHave - 8) * have} width={w - 16} height={(hHave - 8) * have} rx={8} fill="url(#haveG)" />
         <rect x={x + 8} y={top + 8} width={w - 16} height={(H - hHave - 8) * gap} rx={6} fill="url(#hatch)" opacity={gap} />
-        <line x1={x - 24} x2={x + w + 24} y1={top} y2={top} stroke={C.goldHi} strokeWidth={3} strokeDasharray="10 8" opacity={tgt} />
+        <line x1={x - 24} x2={x + w + 24} y1={top} y2={top} stroke={C.goldHi} strokeWidth={3} strokeDasharray="10 8" strokeLinecap="round" opacity={.75 * tgt} />
       </svg>
       <Abs x={x + w + 44} y={top - 18} style={rise(tgt, 10)}><Txt size={26} color={C.goldHi}>首付目标</Txt><Num v="96" u="万" size={60} grad={GOLD_TEXT} /></Abs>
       <Abs x={x + w + 44} y={top + (H - hHave) / 2 + 40} style={{opacity: gap}}><Chip text="还差 30 万" color={C.wineHi} size={30} /></Abs>
@@ -80,7 +80,7 @@ export const PeRateDial: React.FC = () => {
         <path d={`M ${pt(-180)[0]} ${pt(-180)[1]} A ${Rr} ${Rr} 0 0 1 ${pt(0)[0]} ${pt(0)[1]}`} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth={26} />
         <path d={`M ${pt(-180)[0]} ${pt(-180)[1]} A ${Rr} ${Rr} 0 0 1 ${pt(ang(rate))[0]} ${pt(ang(rate))[1]}`} fill="none" stroke={C.gold} strokeWidth={26} />
         {[2, 2.5, 3, 3.5, 4, 4.5, 5].map((r) => { const [x1, y1] = pt(ang(r), Rr + 22), [x2, y2] = pt(ang(r), Rr + 40), [tx, ty] = pt(ang(r), Rr + 70); return <g key={r}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.faint} strokeWidth={2} /><text x={tx} y={ty + 8} textAnchor="middle" fontFamily={F.num} fontSize={22} fill={C.faint}>{r}</text></g>; })}
-        <line x1={cx} y1={cy} x2={pt(ang(rate), Rr - 30)[0]} y2={pt(ang(rate), Rr - 30)[1]} stroke={C.goldHi} strokeWidth={6} strokeLinecap="round" />
+        <line x1={cx} y1={cy} x2={pt(ang(rate), Rr - 30)[0]} y2={pt(ang(rate), Rr - 30)[1]} stroke={C.goldHi} strokeOpacity={.85} strokeWidth={6} strokeLinecap="round" />
         <circle cx={cx} cy={cy} r={16} fill={C.gold} />
       </svg>
       <Abs x={220} y={460}><Num v={`${rate.toFixed(2)}`} u="%" size={70} grad={GOLD_TEXT} /></Abs>
@@ -116,8 +116,27 @@ export const PeUnitVsTotal: React.FC = () => {
   </Stage>;
 };
 
-/* PE22 租售比 */
-export const PeRentSaleRatio: React.FC = () => {
+/* PE22 租售比
+ * 文案适配变体（head 给了就走）：无数字的「A 远低于 B」对比——两条相对长度条（只表达高低，不标数值），cueAt[0] 时结论随台词出现 */
+type RentVs = {head: [string, string, string]; bars: [string, number, 'teal' | 'ember'][]; verdict: string; en?: string; cn?: string; cueAt?: number[]};
+const PeRentVs: React.FC<RentVs> = ({head, bars, verdict, en = 'RENT VS COST', cn = '租金回报 vs 持有成本', cueAt}) => {
+  const f = useCurrentFrame(), a = prog(f, 20, 16, 'soft'), b = prog(f, 40, 16, 'soft'), c = prog(f, 60, 24, 'push'), v0 = cueAt?.[0] ?? 90;
+  return <Stage plan={PE22} bg="interior">
+    <Panel plan={PE22} en={en} cn={cn} tone="teal" color={C.tealHi}>
+      <Abs x={60} y={140} style={{display: 'flex', alignItems: 'baseline', gap: 26}}>
+        <div style={rise(a, 10)}><Txt size={64} font={F.head} color={C.tealHi}>{head[0]}</Txt></div>
+        <Txt size={40} color={C.faint} style={{opacity: b}}>{head[1]}</Txt>
+        <div style={rise(b, 10)}><Txt size={64} font={F.head} color={C.emberHi}>{head[2]}</Txt></div>
+      </Abs>
+      {bars.map(([k, v, tone], i) => <Abs key={i} x={60} y={330 + i * 90} style={{display: 'flex', alignItems: 'center', gap: 20}}>
+        <Txt size={28} color={C.mute} style={{width: 150}}>{k}</Txt>
+        <div style={{width: 820 * v * c, height: 30, borderRadius: 15, background: tone === 'teal' ? C.teal : C.ember}} /></Abs>)}
+      <Abs x={60} y={540} style={{opacity: prog(f, v0, 14, 'soft')}}><div style={{display: 'flex', alignItems: 'center', gap: 10}}><Tick p={prog(f, v0 + 2, 14, 'soft')} size={36} color={C.wineHi} cross /><Txt size={32} color={C.wineHi}>{verdict}</Txt></div></Abs>
+    </Panel>
+  </Stage>;
+};
+export const PeRentSaleRatio: React.FC<Partial<RentVs>> = (p) => {
+  if (p.head && p.bars && p.verdict) return <PeRentVs {...(p as RentVs)} />;
   const f = useCurrentFrame(), a = prog(f, 20, 16, 'soft'), b = prog(f, 40, 16, 'soft'), c = prog(f, 60, 24, 'push');
   return <Stage plan={PE22} bg="interior">
     <Panel plan={PE22} en="RENT / PRICE" cn="租售比" tone="teal" color={C.tealHi}>

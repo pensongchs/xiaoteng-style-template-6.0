@@ -1,6 +1,6 @@
 # HANDOFF · 小滕风格模板6.0 → GitHub 私密仓库
 
-给 GitHub 仓库管理员。本包只在本地 `git init` 并提交，**未推送、未配置远端**。
+给 GitHub 仓库管理员。远端：`https://github.com/pensongchs/xiaoteng-style-template-6.0`（Private），分支 `main`。
 
 ## 推送信息
 
@@ -35,3 +35,10 @@
 
 - `npx tsc --noEmit -p .` 通过；`npm run plan:check` 全部通过（3 条 ⚠ 只是提示示例期的背景素材还没下载，属正常）。
 - 推送后请核对远端 main 和 tag 指向的 commit 与本地一致，并确认仓库为 Private。
+
+## v6.0.1 更新（2026-11-25）
+
+- 提交在 `main`，tag `v6.0.1`（v6.0.0 仍指向 `aff3152`，未改动）。SKILL 标题仍为「小滕风格模板6.0」、name 不变，frontmatter 加 `version: 6.0.1`；`package.json` version 6.0.1。
+- 改动：开头节奏（plan:check 15）、字幕整句直出 + 每句重点词（plan:check 14）、背景虚化 σ10 → σ7（plan:check 12 提示），以及口播期编排 / 文案适配 / 画面文字 / 音效规则回写。明细见 README「更新记录」和 PLAN.md 第十七节。
+- 仓库里没有任何一期的台词、音频、背景素材、音效或成片；`src/plan/episodes.ts` 默认为空。`references/` 只新增 4 张最终关键帧（08–11，样片 A）。
+- 校验：`npx tsc --noEmit -p .` 通过；`npm run plan:check` 全部通过（模板本身 + 一期口播样例在仓库外的副本里跑，见提交说明）。

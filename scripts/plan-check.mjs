@@ -5,6 +5,10 @@ import {STORY, MG33R, storyFrames, shotLen} from '../src/plan/reel.ts';
 import {PE_PLANS, META_PE} from '../src/plan/pe.ts';
 import {INTROS} from '../src/plan/intro.ts';
 import {FILMS, STORY_BG, relOf, REL_TRANS} from '../src/plan/compose.ts';
+import {EPISODES} from '../src/plan/episodes.ts';
+import {SHOWS_DEMO_NUMS, shownTexts, numsIn, numsSaid} from '../src/plan/adapt.ts';
+import {DUP_MAX, LAYERS_MAX, RING_H, RING_W, BOX_W, RINGS, BOX_FITS, ringInner, dupBlocks, textLayers, textWidth, hanLen} from '../src/plan/textfit.ts';
+import {SFX_CATS, COMP_SFX, SFX_DENSITY, SFX_GAP_SAME, SFX_SPEECH, SFX_KW_DB, SFX_KW_WIN, SFX_STRONG_MAX, keywordFrames} from '../src/plan/sfx.ts';
 import {BG_TAGS, BG_MAX_USE, AERIAL_MIN, PEOPLE_MAX} from '../src/plan/bgmap.ts';
 import fs from 'node:fs';
 const PLANS = [...BASE, ...MG_PLANS, MG33R, ...PE_PLANS, ...INTROS];
@@ -12,7 +16,9 @@ META.push(...META_PE);
 import {camKeys, camAt, project, track} from '../src/lib/motion.ts';
 import {BASES, ROUTES, NODES, EDGES, BRIDGE_EDGES, isEdge, SAT_POINTS, HOME_PT} from '../src/plan/geo.ts';
 import {HOME as MG_HOME, SCHOOL as MG_SCHOOL, NODE as MG_NODE} from '../src/plan/mg.ts';
-import {subText, hasPunct} from '../src/plan/subkeys.ts';
+import {subText, hasPunct, SUB_REVEAL, KW_RULE, kwOf, kwProblems, lineSegs} from '../src/plan/subkeys.ts';
+import {OPEN, IT} from '../src/plan/intro.ts';
+import {BG_BLUR} from '../src/plan/bgmap.ts';
 const SAFE = {x0: 64, x1: 1856, y0: 48, y1: 960};
 let errors = 0;
 const fail = (id, msg) => { errors++; console.error(`✗ ${id}: ${msg}`); };
@@ -168,6 +174,108 @@ for (const fm of FILMS) {
   for (let i = 2; i < kinds.length; i++) if (kinds[i] === kinds[i - 1] && kinds[i] === kinds[i - 2]) fail(fm.name, `连续 3 次 ${kinds[i]}`);
   console.log(`✓ ${fm.name} ${fm.shots.length} 段 ${(n / 30).toFixed(1)}s：` + fm.log.map((l) => `${l.trans}→${l.id.split('-')[0]}`).join(' '));
 }
+// 8b 口播期（真实音频时间码编排）：总长 = 音频时长；字幕行连续不重叠、单行 ≤24 字、≤8 字/秒；分组覆盖全部字幕行且按顺序；
+//    每镜衔接中点正好落在该组首句起点（台词与画面一一对应）；衔接符合语法、锚点在画面内、组件不重复、同一衔接不连用 3 次；定格 ≤ 5 秒
+for (const ep of EPISODES) {
+  const n = storyFrames(ep.shots), ids = new Set(), L = ep.subs;
+  if (n !== ep.total) fail(ep.name, `镜头总长 ${n} 帧 ≠ 音频 ${ep.total} 帧`);
+  if (!fs.existsSync(`public/${ep.audio}`)) fail(ep.name, `原声音轨不存在：public/${ep.audio}`);
+  L.forEach((sb, k) => {
+    if (sb.to <= sb.from) fail(ep.name, `字幕 ${k + 1} 时长 ≤0`);
+    if (k && sb.from < L[k - 1].to) fail(ep.name, `字幕 ${k} 与 ${k + 1} 重叠`);
+    if ([...sb.text].length > 24) fail(ep.name, `字幕过长：${sb.text}`);
+    const c = readLen(sb.text), sec = (sb.to - sb.from) / 30; if (c / sec > 8) fail(ep.name, `字幕太快 ${(c / sec).toFixed(1)} 字/秒：${sb.text}`);
+    if (sb.starts && sb.starts.some((x, j) => x < 0 || x >= sb.to - sb.from || (j && x <= sb.starts[j - 1]))) fail(ep.name, `字幕 ${k + 1} 短语起点不合法`);
+  });
+  if (L[L.length - 1].to > ep.total) fail(ep.name, '最后一句超出音频');
+  const flat = ep.groups.flat(); if (flat.join() !== L.map((_, k) => k).join()) fail(ep.name, `分组没有按顺序覆盖全部 ${L.length} 句`);
+  let t = 0;
+  ep.shots.forEach((s, i) => {
+    if (ids.has(s.plan.id)) fail(ep.name, `组件 ${s.plan.id} 重复`); ids.add(s.plan.id);
+    if (i) t -= s.inTrans.len;
+    if (i) { const want = L[ep.groups[i][0]].from; if (t + s.inTrans.len / 2 !== want) fail(ep.name, `第 ${i} 镜衔接中点 ${t + s.inTrans.len / 2} 没对齐句子起点 ${want}`); }
+    if (s.hold && s.hold.len > 150) fail(ep.name, `第 ${i} 镜定格 ${s.hold.len} 帧（>5s）`);
+    if (shotLen(s) < 60) fail(ep.name, `第 ${i} 镜只有 ${shotLen(s)} 帧（<2s）`);
+    t += shotLen(s);
+    if (!i) return;
+    const tr = s.inTrans, para = ep.log[i - 1].para, want = REL_TRANS[i === 1 ? 'next' : relOf(para)];
+    if (tr.kind !== want) fail(ep.name, `第 ${i} 镜衔接 ${tr.kind} 不符合语法（应为 ${want}）`);
+    if (tr.kind !== 'pan') {
+      if (!tr.at) return fail(ep.name, `第 ${i} 镜缺锚点`);
+      const pv = ep.shots[i - 1].plan, c = camAt(pv.duration - 1, camKeys(pv.cam));
+      const sx = 960 + (tr.at.x + (tr.at.w ?? 0) / 2 - c.x) * c.s, sy = 540 + (tr.at.y + (tr.at.h ?? 0) / 2 - c.y) * c.s;
+      if (sx < 0 || sx > 1920 || sy < 0 || sy > 1080) fail(ep.name, `第 ${i} 镜锚点不在上一镜画面内 (${sx.toFixed(0)},${sy.toFixed(0)})`);
+    }
+  });
+  const kinds = ep.shots.slice(1).map((s) => s.inTrans.kind);
+  for (let i = 2; i < kinds.length; i++) if (kinds[i] === kinds[i - 1] && kinds[i] === kinds[i - 2]) fail(ep.name, `连续 3 次 ${kinds[i]}`);
+  console.log(`✓ ${ep.name} ${ep.shots.length} 镜 ${L.length} 句 ${(n / 30).toFixed(1)}s（= 音频），衔接中点全部对齐句首：` + ep.log.map((l) => `${l.trans}→${l.id.split('-')[0]}`).join(' '));
+}
+// 8c 文案适配（t174u）：每镜组件按台词适配——不能露出模板示例数字；画面上的每个数字都必须在本镜台词里出现（无数字文案不显示数字）
+for (const ep of EPISODES) {
+  let nShown = 0;
+  ep.shots.forEach((s, i) => {
+    const said = ep.groups[i].map((k) => ep.subs[k].text).join(' '), id = s.comp ?? s.plan.id;
+    const texts = i ? shownTexts(s.props ?? {}) : [ep.intro.title, ep.intro.en, ...ep.intro.flyers.map((x) => x.t)];
+    if (i) {
+      const demo = SHOWS_DEMO_NUMS[id];
+      if (!demo) fail(ep.name, `第 ${i} 镜组件 ${id} 没在 src/plan/adapt.ts 登记（先确认它在不传参数时会不会露出示例数字）`);
+      else if (demo(s.props)) fail(ep.name, `第 ${i} 镜 ${id} 会露出模板示例数字，必须按台词传适配参数`);
+    }
+    const ok = numsSaid(said);
+    for (const t of texts) for (const n of numsIn(t)) { nShown++; if (!ok.has(n)) fail(ep.name, `第 ${i} 镜画面数字「${n}」（${t}）不在本镜台词里：${said}`); }
+    if (s.badge && !(s.badge.n >= 1 && s.badge.n <= s.badge.of)) fail(ep.name, `第 ${i} 镜编号角标不合法`);
+  });
+  const bs = ep.shots.filter((s) => s.badge).map((s) => s.badge.n);
+  for (let k = 1; k < bs.length; k++) if (bs[k] < bs[k - 1]) fail(ep.name, `编号角标倒退：${bs.join(',')}`);
+  console.log(`✓ ${ep.name} 文案适配：${ep.shots.length - 1} 镜组件均已登记且无示例数字，画面数字 ${nShown} 个全部出自台词；编号角标 ${[...new Set(bs)].map((n) => n + '/4').join(' ')}`);
+}
+// 8d 画面文字规范（t175u，src/plan/textfit.ts）：不复述字幕、文字层 ≤3、容器字号比例
+for (const ep of EPISODES) {
+  let nb = 0;
+  ep.shots.forEach((s, i) => {
+    const subs = ep.groups[i].map((k) => ep.subs[k].text), id = s.comp ?? s.plan.id;
+    const blocks = i ? shownTexts(s.props ?? {}).filter((t) => !/^[\x00-\x7F]*$/.test(t)) : [ep.intro.title, ...ep.intro.flyers.map((x) => x.t)];
+    nb += blocks.length;
+    for (const d of dupBlocks(blocks, subs)) fail(ep.name, `第 ${i} 镜 MG 文字「${d.t}」和同时段字幕重合 ${(d.r * 100).toFixed(0)}%（>${DUP_MAX * 100}%），MG 只放关键词 / 提炼`);
+    if (i) { const n = textLayers(s.props); if (n > LAYERS_MAX) fail(ep.name, `第 ${i} 镜 ${id} 同时可见文字层 ${n} 层（>${LAYERS_MAX}：标题 + 副文 + 标签组）`); }
+    for (const fit of (i ? BOX_FITS[id] ?? [] : [])) for (const t of fit.get(s.props ?? {})) { const w = textWidth(t, fit.size(t)); if (w > fit.width * BOX_W) fail(ep.name, `第 ${i} 镜 ${id} ${fit.what}「${t}」宽 ${w.toFixed(0)}px > 容器 ${fit.width}px × ${BOX_W}`); }
+    if (id === 'MG19-RingGauge' && s.props?.center) { const r = RINGS['MG19-RingGauge'], w = textWidth(s.props.center, r.font); if (w > ringInner(r) * RING_W) fail(ep.name, `第 ${i} 镜环内文字「${s.props.center}」宽 ${w}px > 内径 ${ringInner(r)}px × ${RING_W}`); }
+  });
+  console.log(`✓ ${ep.name} 画面文字：${nb} 个文字块无复述字幕（≥6 字块重合 ≤${DUP_MAX * 100}%），每镜文字层 ≤${LAYERS_MAX}，容器字号在比例内`);
+}
+// 8e 音效（t176u，src/plan/sfx.ts）：对齐动作帧、密度、同类间隔、相对人声电平、关键词让位、来源许可
+for (const ep of EPISODES) {
+  const key = ep.name.replace(/^(FILM|EP)-/, ''), ev = ep.sfx, st = [];
+  { let t = 0; ep.shots.forEach((s, i) => { if (i) t -= s.inTrans.len; st.push(t); t += s.dur; }); }
+  const absOf = (i, cf) => { const s = ep.shots[i], lf = cf - (s.trim ?? 0); return lf < 0 ? null : st[i] + lf + (s.hold && lf > s.hold.at ? s.hold.len : 0); };
+  for (const e of ev) {
+    const s = ep.shots[e.shot], id = e.shot ? (s.comp ?? s.plan.id) : 'INTRO';
+    let want = [];
+    if (e.src === 'trans') want = [st[e.shot]];
+    else if (e.src === 'badge') want = [st[e.shot] + (s.inTrans?.len ?? 0)];
+    else want = (COMP_SFX[id] ?? []).filter((a) => a.cat === e.cat).map((a) => absOf(e.shot, a.cue != null ? (s.props?.cueAt ?? [])[a.cue] : a.at)).filter((x) => x != null);
+    if (!want.some((w) => Math.abs(w - e.frame) <= 1)) fail(ep.name, `音效 ${e.cat}@${e.frame}（第 ${e.shot} 镜 ${e.what}）没对齐动作帧 ${want.map(Math.round).join('/') || '（无）'}`);
+    const c = SFX_CATS[e.cat];
+    if (e.kwDuck ? e.gainDb > SFX_KW_DB : c.strong ? e.gainDb > SFX_STRONG_MAX : e.speech ? (e.gainDb > SFX_SPEECH[1] || e.gainDb < SFX_SPEECH[0]) : e.gainDb > SFX_SPEECH[1] + 4) fail(ep.name, `音效 ${e.cat}@${e.frame} 电平 ${e.gainDb}dB 越界（人声段 ${SFX_SPEECH.join('~')}dB，关键词 ≤${SFX_KW_DB}，片头/结论 ≤${SFX_STRONG_MAX}）`);
+    if (e.frame < 0 || e.frame >= ep.total) fail(ep.name, `音效 ${e.cat}@${e.frame} 超出片长`);
+  }
+  for (let i = 0; i < ev.length; i++) {
+    const n = ev.filter((x) => x.frame >= ev[i].frame && x.frame < ev[i].frame + SFX_DENSITY.win).length;
+    if (n > SFX_DENSITY.max) fail(ep.name, `音效 ${ev[i].frame}–${ev[i].frame + SFX_DENSITY.win} 帧内 ${n} 个（>${SFX_DENSITY.max}/秒）`);
+    for (let j = i + 1; j < ev.length && ev[j].frame - ev[i].frame < SFX_GAP_SAME; j++) if (ev[j].cat === ev[i].cat) fail(ep.name, `同类音效 ${ev[i].cat} ${ev[i].frame}→${ev[j].frame} 间隔 <${SFX_GAP_SAME} 帧`);
+  }
+  const kws = keywordFrames(ep.subs);
+  for (const e of ev) if (kws.some((k) => e.frame - k >= SFX_KW_WIN[0] && e.frame - k <= SFX_KW_WIN[1]) && e.gainDb > SFX_KW_DB) fail(ep.name, `音效 ${e.cat}@${e.frame} 盖住台词关键词（应 ≤${SFX_KW_DB}dB）`);
+  const used = new Set(ep.shots.map((s, i) => i ? (s.comp ?? s.plan.id) : 'INTRO'));
+  for (const id of used) if (!COMP_SFX[id]) fail(ep.name, `组件 ${id} 没登记音效动作帧（src/plan/sfx.ts COMP_SFX）`);
+  const mf = `public/sfx/ep/${key}/manifest.json`;
+  if (!fs.existsSync(mf)) fail(ep.name, `缺本期音效 manifest（node tools/fetch_sfx.mjs ${key}）`);
+  else { const m = JSON.parse(fs.readFileSync(mf, 'utf8')).sources; for (const c of new Set(ev.map((e) => e.cat))) { const x = m[c]; if (!x) fail(ep.name, `音效类别 ${c} 未下载`); else { if (!/^CC0|Pixabay/.test(x.license ?? '')) fail(ep.name, `音效 ${c} 许可 ${x.license} 不是 CC0 / Pixabay`); if (!x.url) fail(ep.name, `音效 ${c} 未记录来源页面`); if (!fs.existsSync(x.out)) fail(ep.name, `音效文件 ${x.out} 不存在`); } } }
+  console.log(`✓ ${ep.name} 音效：${ev.length} 个全部对齐动作帧，≤${SFX_DENSITY.max}/秒，同类间隔 ≥${SFX_GAP_SAME} 帧，人声段 ${SFX_SPEECH.join('~')}dB，关键词处让位（${kws.length} 个关键词帧），来源 CC0 已记录；规则删掉 ${ep.sfxDropped.length} 个`);
+}
+// 8f 模板不内置音效：public/sfx 下只允许 ep/<期名>/
+if (fs.existsSync('public/sfx')) for (const d of fs.readdirSync('public/sfx')) if (d !== 'ep') fail('音效', `public/sfx/${d} 不允许：模板不内置音效，只放每期现下的 public/sfx/ep/<期名>/`);
 // 9 地图路线：沿道路图走，过河只能走桥（线段与水域相交且不在桥段上 → 报错）
 {
   const t0 = performance.now();
@@ -217,13 +325,14 @@ for (const fm of FILMS) {
   for (const p of PLANS) for (const sb of p.subs ?? []) all.push([p.id, sb.text]);
   for (const s of STORY) for (const sb of s.subs ?? s.plan.subs ?? []) all.push(['Story', sb.text]);
   for (const fm of FILMS) for (const s of fm.shots) for (const sb of s.subs ?? s.plan.subs ?? []) all.push([fm.name, sb.text]);
+  for (const ep of EPISODES) for (const sb of ep.subs) all.push([ep.name, sb.text]);
   let n = 0;
   for (const [id, t] of all) { n++; const d = subText(t); if (hasPunct(d)) fail(id, `字幕显示文本仍有标点：「${d}」`); if (!d.trim()) fail(id, `字幕去标点后为空：${t}`); }
   console.log(`✓ 字幕 ${n} 条，显示文本无标点（段间空格分隔）`);
 }
 // 12 背景素材（每期现搜现下，模板不带素材）：每段都有画面标签和素材路径；同一素材每期最多 2 次、不能相邻连用；
 //    已跑过 fetch_bg 的期（有 manifest.json）素材文件必须齐；没跑过的只提示
-for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', STORY_BG]]) {
+for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', STORY_BG], ...EPISODES.map((e) => [e.name, e.shots])]) {
   const bgs = shots.map((s) => s.bg), cnt = {}, srcs = shots.map((s) => s.bgSrc);
   const dir = srcs[0] ? `public/${srcs[0].split('/').slice(0, -1).join('/')}` : '', fetched = dir && fs.existsSync(`${dir}/manifest.json`);
   const miss = new Set();
@@ -253,10 +362,96 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     });
     if (aerial < bgs.length * AERIAL_MIN) fail(name, `城市航拍只有 ${aerial}/${bgs.length} 段，要求 ≥${AERIAL_MIN * 100}%`);
     if (people > PEOPLE_MAX) fail(name, `有人物的段 ${people} 段，最多 ${PEOPLE_MAX} 段`);
+    const old = bgs.filter((b, k) => bgs.indexOf(b) === k && src[b] && src[b].blurSigma !== BG_BLUR.sigma);
+    if (old.length) console.log(`⚠ ${name} 背景 ${old.join(' ')} 是旧虚化（σ${BG_BLUR.prev} 或未记录），当前标准 σ${BG_BLUR.sigma}：出新片前重跑 bash tools/fetch_bg.sh ${dir.split('/').pop()}`);
     console.log(`✓ ${name} 素材合规：航拍 ${aerial}/${bgs.length} 段，有人物 ${people} 段${people ? "（均东亚）" : ""}，无外国标志、无人民币、无国徽国旗，标注齐全`);
   }
   console.log(`${miss.size && !fetched ? '⚠' : '✓'} ${name} 背景：${bgs.join(' → ')}（${Object.keys(cnt).length} 种，无相邻重复，单素材 ≤${BG_MAX_USE} 次）${miss.size && !fetched ? `；本期素材还没下载，渲染前先跑 bash tools/fetch_bg.sh ${dir.split('/').pop()}` : '；素材已下载'}`);
 }
+// 13 全模板静态排查（t175u）：①组件自带文字不复述自己的示例字幕；②环 / 圆内字号比例；③SVG 装饰线柔化
+{
+  const files = fs.readdirSync('src', {recursive: true}).filter((f) => f.endsWith('.tsx')).map((f) => 'src/' + f);
+  const src = Object.fromEntries(files.map((f) => [f, fs.readFileSync(f, 'utf8')]));
+  const nameOf = (id) => { const [p, ...r] = id.split('-'); return (p.startsWith('MG') ? 'Mg' : p.startsWith('PE') ? 'Pe' : p) + r.join(''); };
+  const lit = (s) => [...s.matchAll(/['"`>]([^'"`<>{}\n]*[\u4e00-\u9fff][^'"`<>{}\n]*)['"`<]/g)].map((m) => m[1].trim());
+  let nc = 0, nl = 0;
+  for (const p of PLANS) {
+    const n = nameOf(p.id), f = files.find((x) => new RegExp(`export const ${n}\\b`).test(src[x])); if (!f || !p.subs?.length) continue;
+    const s = src[f], i = s.search(new RegExp(`export const ${n}\\b`)), j = s.indexOf('\nexport const ', i + 10), body = s.slice(i, j < 0 ? undefined : j);
+    let extra = ''; for (const c of new Set([...body.matchAll(/\b([A-Z][A-Z0-9_]{1,})\b/g)].map((m) => m[1]))) { const m = s.match(new RegExp(`^const ${c}\\b[^\\n]*`, 'm')); if (m) extra += m[0]; }
+    nc++;
+    for (const d of dupBlocks([...new Set(lit(body + extra))], p.subs.map((x) => x.text))) fail(p.id, `组件文字「${d.t}」复述示例字幕（重合 ${(d.r * 100).toFixed(0)}%），改成关键词 / 提炼`);
+  }
+  for (const [id, r] of Object.entries(RINGS)) { const inner = ringInner(r); if (r.font > inner * RING_H) fail(id, `环内字号 ${r.font} > 内径 ${inner} × ${RING_H}`); if (r.font * r.chars > inner * RING_W) fail(id, `环内 ${r.chars} 字宽 ${r.font * r.chars} > 内径 ${inner} × ${RING_W}`); }
+  const BRIGHT = /stroke=\{?["']?(?:#FFF(?:FFF)?\b|C\.goldHi|C\.iceHi|white)/;
+  for (const f of files) for (const m of src[f].matchAll(/<line\b[^>]*\/>/g)) {
+    nl++; const t = m[0], w = +((t.match(/strokeWidth=\{?["']?([\d.]+)/) ?? [])[1] ?? 1), ln = src[f].slice(0, m.index).split('\n').length;
+    if (w >= 3 && !/strokeLinecap="round"/.test(t)) fail(`${f}:${ln}`, `装饰线 strokeWidth ${w} 没有圆头（硬直线截断）`);
+    if (w >= 3 && BRIGHT.test(t) && !/(?:strokeOpacity|opacity)=/.test(t)) fail(`${f}:${ln}`, `亮色装饰线 strokeWidth ${w} 没有透明度（太亮太突兀）`);
+  }
+  console.log(`✓ 全模板文字规范：${nc} 个组件自带文字不复述示例字幕；环内字号 ≤ 内径 ${RING_H * 100}%；${nl} 条 SVG 线段已柔化（≥3px 圆头、亮色带透明度）`);
+}
 // 11 字幕不压组件：所有焦点框下沿 ≤ 960（字幕胶囊顶边约 972）——已含在安全区检查里
+// 14 字幕整句直出 + 每句重点词（v6.0.1，老板 t182u）
+{
+  // 14a 出现方式：SUB_REVEAL 必须是 'line'；Subs 组件源码里不得出现按字 / 短语 / 时间渐显的写法
+  if (SUB_REVEAL !== 'line') fail('字幕', `SUB_REVEAL = ${SUB_REVEAL}，必须是 'line'（整句直出）`);
+  const st = fs.readFileSync('src/lib/Stage.tsx', 'utf8'), a = st.indexOf('export const Subs'), body = st.slice(a, st.indexOf('\n};', a));
+  for (const [re, what] of [[/phraseStarts|\.starts\b|\bcf\b/, '按短语 / 逐字时间码出现'], [/\(t\s*-\s*st\[|\bt\s*\/\s*\d|typewriter|slice\(0,\s*[a-z]/i, '随时间逐步显示（打字机 / 渐显）'], [/f\s*-\s*s\.from/, '用句内时间驱动入场']])
+    if (re.test(body)) fail('字幕组件', `Subs 里有「${what}」的写法，字幕必须整句直出`);
+  if (a < 0) fail('字幕组件', '找不到 src/lib/Stage.tsx 的 Subs');
+  // 14b 重点词：口播期必须在字幕数据里写 kw；示例样片 / 组件示例可用建议器兜底，但同样要合规
+  let n = 0, nk = 0;
+  const chk = (id, line, strict) => {
+    n++; const kw = strict ? line.kw : kwOf(line);
+    if (strict && !Array.isArray(line.kw)) return fail(id, `字幕「${subText(line.text)}」没有 kw 字段（每句必须标 1–2 个重点词，写进 fix.json kw → tools/ep_subs.py）`);
+    for (const e of kwProblems(line.text, kw)) fail(id, `字幕「${subText(line.text)}」${e}`);
+    const hit = lineSegs(line.text, kw ?? []).flat().filter((g) => g.key).length; if (kw?.length && hit !== kw.length) fail(id, `字幕「${subText(line.text)}」重点词 ${kw.join('/')} 只高亮出 ${hit} 个`);
+    nk += kw?.length ?? 0;
+  };
+  for (const ep of EPISODES) for (const sb of ep.subs) chk(ep.name, sb, true);
+  for (const fm of FILMS) for (const s of fm.shots) for (const sb of s.subs ?? s.plan.subs ?? []) chk(fm.name, sb, false);
+  for (const s of STORY) for (const sb of s.subs ?? s.plan.subs ?? []) chk('Story', sb, false);
+  for (const p of PLANS) for (const sb of p.subs ?? []) chk(p.id, sb, false);
+  console.log(`✓ 字幕 ${n} 句：整句直出（SUB_REVEAL=line），每句 ${KW_RULE.min}–${KW_RULE.max} 个重点词（共 ${nk} 个，≤8 字短句 1 个，每个 ${KW_RULE.minLen}–${KW_RULE.maxLen} 字，合计 ≤${KW_RULE.maxRatio * 100}% 字数，均出现在本句里）`);
+}
+// 15 开头节奏（v6.0.1，老板 t182u）：片头 96–120 帧且不定格；前 5s 画面变化点 ≥7 个、首个 ≤6 帧、间隔 ≤30 帧；前 5s 内开始的镜头 ≤6s；前 10s 不定格
+{
+  const starts = (shots) => { let t = 0; return shots.map((s, i) => { if (i) t -= s.inTrans.len; const x = t; t += shotLen(s); return x; }); };
+  const hitsOf = (shots) => {
+    const st = starts(shots), out = [];
+    shots.forEach((s, i) => {
+      const len = shotLen(s), trim = s.trim ?? 0, id = i ? (s.comp ?? s.plan.id) : 'INTRO';
+      const abs = (cf) => { const lf = cf - trim; if (lf < 0) return null; const x = st[i] + lf + (s.hold && lf > s.hold.at ? s.hold.len : 0); return x < st[i] + len ? x : null; };
+      const push = (cf, what) => { const x = abs(cf); if (x != null) out.push({f: x, what: `${i ? `第 ${i} 镜` : '片头'} ${what}`}); };
+      if (i) { out.push({f: st[i], what: `第 ${i} 镜 转场 ${s.inTrans.kind} 开始`}, {f: st[i] + s.inTrans.len, what: `第 ${i} 镜 转场落定`}); }
+      for (const h of s.plan.hits ?? []) push(h.f, h.what);
+      if (!s.plan.hits) {
+        for (let k = 1; k < s.plan.cam.length; k++) { const c = s.plan.cam[k]; if (c.e && c.e !== 'drift') { push(s.plan.cam[k - 1].f, `运镜 ${c.e} 启动`); push(c.f, `运镜 ${c.e} 落定`); } }
+        for (const [nm, keys] of Object.entries(s.plan.opacity ?? {})) for (let k = 1; k < keys.length; k++) if (Math.abs(keys[k].v - keys[k - 1].v) > .3) push(keys[k - 1].f, `${nm} ${keys[k].v > keys[k - 1].v ? '出现' : '退场'}`);
+        for (const a of COMP_SFX[id] ?? []) { const cf = a.cue != null ? (s.props?.cueAt ?? [])[a.cue] : a.at; if (cf != null) push(cf, a.what); }
+      }
+    });
+    return out.sort((a, b) => a.f - b.f).filter((h, k, arr) => !k || h.f - arr[k - 1].f > OPEN.merge);
+  };
+  const films = [...FILMS.map((f) => [f.name, f.shots]), ...EPISODES.map((e) => [e.name, e.shots])];
+  for (const [name, shots] of films) {
+    const st = starts(shots), intro = shots[0], iLen = shotLen(intro);
+    if (iLen < OPEN.introMin || iLen > OPEN.introMax) fail(name, `片头 ${iLen} 帧（${(iLen / 30).toFixed(1)}s），要求 ${OPEN.introMin}–${OPEN.introMax} 帧（3.2–4s）${iLen > OPEN.introMax ? '：首组台词太长，片头只放第一句，其余并入下一镜' : ''}`);
+    if (intro.plan.duration !== iLen && iLen <= OPEN.introMax && iLen >= OPEN.introMin) fail(name, `片头分镜 ${intro.plan.duration} 帧 ≠ 镜头 ${iLen} 帧（用 mkIntro(spec, 镜头帧数) 生成）`);
+    shots.forEach((s, i) => {
+      if (st[i] >= OPEN.noHoldWin) return;
+      if (s.hold) fail(name, `${i ? `第 ${i} 镜` : '片头'}在前 ${OPEN.noHoldWin / 30}s 内定格 ${s.hold.len} 帧（开头不许静止等台词，改分组或去掉 beat）`);
+      if (i && st[i] < OPEN.win && shotLen(s) > OPEN.earlyShotMax) fail(name, `第 ${i} 镜 ${shotLen(s)} 帧（${(shotLen(s) / 30).toFixed(1)}s）> ${OPEN.earlyShotMax / 30}s：前 ${OPEN.win / 30}s 内开始的镜头要短，拆组`);
+    });
+    const hits = hitsOf(shots).filter((h) => h.f < OPEN.win), fs_ = hits.map((h) => h.f);
+    if (hits.length < OPEN.minHits) fail(name, `前 ${OPEN.win / 30}s 只有 ${hits.length} 个画面变化点（<${OPEN.minHits}）`);
+    if (!hits.length || fs_[0] > OPEN.firstHit) fail(name, `第一个画面变化在 f${fs_[0] ?? '—'}（>${OPEN.firstHit}，开头不许静止）`);
+    const pts = [...fs_, OPEN.win]; let maxGap = 0;
+    for (let k = 1; k < pts.length; k++) { const g = pts[k] - pts[k - 1]; maxGap = Math.max(maxGap, g); if (g > OPEN.maxGap) fail(name, `f${pts[k - 1]}→f${pts[k]} 之间 ${g} 帧（${(g / 30).toFixed(2)}s）没有画面变化（>${OPEN.maxGap} 帧）`); }
+    if (process.env.HITS) console.log(hits);
+    console.log(`✓ ${name} 开头节奏：片头 ${(iLen / 30).toFixed(2)}s，前 ${OPEN.win / 30}s 变化点 ${hits.length} 个（${fs_.join(' ')}），最大间隔 ${(maxGap / 30).toFixed(2)}s，前 ${OPEN.win / 30}s 内开始的镜头 ≤${OPEN.earlyShotMax / 30}s，前 ${OPEN.noHoldWin / 30}s 无定格`);
+  }
+}
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');

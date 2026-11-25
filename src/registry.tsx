@@ -22,6 +22,7 @@ import * as PP from './pe/place';
 import * as PU from './pe/unit';
 import {Intro} from './intro/Intro';
 import {INTRO_A, INTRO_B, INTRO_A_SPEC, INTRO_B_SPEC} from './plan/intro';
+import {EPISODES} from './plan/episodes';
 
 const Verdict: React.FC = () => <T.MgQuoteCard plan={MG33R} words={['值得买', '月供压到 35% 内']} />;
 /** 组件注册表：plan id → 组件 */
@@ -44,4 +45,5 @@ export const COMP: Record<string, React.FC> = {
   'PE17-ElevatorRatio': PU.PeElevatorRatio, 'PE18-Orientation': PU.PeOrientation, 'PE19-Nimby': PP.PeNimby, 'PE20-UnitVsTotal': PM.PeUnitVsTotal,
   'PE21-TransactionFlow': PU.PeTransactionFlow, 'PE22-RentSaleRatio': PM.PeRentSaleRatio, 'PE23-CommuteDistance': PP.PeCommuteDistance,
   [INTRO_A.id]: () => <Intro plan={INTRO_A} spec={INTRO_A_SPEC} />, [INTRO_B.id]: () => <Intro plan={INTRO_B} spec={INTRO_B_SPEC} />,
+  ...Object.fromEntries(EPISODES.map((e) => [e.shots[0].plan.id, () => <Intro plan={e.shots[0].plan} spec={e.intro} />])),
 };

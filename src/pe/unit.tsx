@@ -50,7 +50,7 @@ export const PeBuildingSpacing: React.FC = () => {
   const sun: Pt = [40, 180 - 260 * (hit - 180) / 340], end: Pt = [640, hit];
   const [rx, ry] = pointAt([sun, [300, 180], end], ray);
   return <Stage plan={PE09} bg="dusk">
-    <Panel plan={PE09} en="SPACING · SUNLIGHT" cn="楼间距与日照" tone="ember" color={C.emberHi}>
+    <Panel plan={PE09} en="SPACING · SUNLIGHT" cn="间距 · 日照" tone="ember" color={C.emberHi}>
       <svg width={1200} height={640} style={{position: 'absolute', left: 0, top: 0}}><defs><Hatch id="h9" c={C.wine} /><filter id="sg"><feGaussianBlur stdDeviation="8" /></filter></defs>
         <line x1={40} x2={1160} y1={g} y2={g} stroke="rgba(255,255,255,.25)" strokeWidth={2} />
         <rect x={120} y={180} width={180} height={g - 180} fill="#2A3346" stroke="rgba(255,255,255,.2)" />
@@ -59,8 +59,8 @@ export const PeBuildingSpacing: React.FC = () => {
         <polygon points={`300,180 640,${hit} 640,${g} 300,${g}`} fill="rgba(4,8,16,.45)" opacity={sh} />
         <rect x={640} y={hit} width={180} height={g - hit} fill="url(#h9)" opacity={sh} />
         <circle cx={sun[0]} cy={sun[1]} r={26} fill={C.emberHi} /><circle cx={sun[0]} cy={sun[1]} r={60} fill={C.ember} opacity={.3} filter="url(#sg)" />
-        <line x1={sun[0]} y1={sun[1]} x2={rx} y2={ry} stroke={C.goldHi} strokeWidth={4} strokeLinecap="round" />
-        <line x1={sun[0]} y1={sun[1]} x2={rx} y2={ry} stroke={C.gold} strokeWidth={16} strokeOpacity={.3} filter="url(#sg)" />
+        <line x1={sun[0]} y1={sun[1]} x2={rx} y2={ry} stroke={C.goldHi} strokeOpacity={.8} strokeWidth={4} strokeLinecap="round" />
+        <line x1={sun[0]} y1={sun[1]} x2={rx} y2={ry} stroke={C.gold} strokeWidth={16} strokeOpacity={.3} strokeLinecap="round" filter="url(#sg)" />
         <g opacity={prog(f, 20, 14, 'soft')}><line x1={306} x2={634} y1={g + 30} y2={g + 30} stroke={C.iceHi} strokeWidth={2} /><path d={`M306 ${g + 30} l12 -7 v14 z M634 ${g + 30} l-12 -7 v14 z`} fill={C.iceHi} /></g>
       </svg>
       <Abs x={400} y={g + 40} style={{opacity: prog(f, 20, 14, 'soft')}}><Txt size={24} color={C.iceHi}>间距 ÷ 前楼高 = 0.9</Txt></Abs>
@@ -104,8 +104,8 @@ export const PeViewScape: React.FC = () => {
       </div>
       <Abs x={840} y={140}><Txt size={28} color={C.mute}>楼层</Txt><Num v={`${fl}`} u="层" size={130} grad={p > .5 ? GOLD_TEXT : undefined} /></Abs>
       <div style={{position: 'absolute', left: 1100, top: 130, width: 10, height: 430, borderRadius: 5, background: 'rgba(255,255,255,.08)'}}><div style={{position: 'absolute', bottom: 0, width: 10, height: `${(fl / 28) * 100}%`, borderRadius: 5, background: C.gold}} /></div>
-      <Abs x={840} y={360} style={{opacity: 1 - prog(f, 46, 12, 'soft')}}><Chip text="对面的楼挡住视线" color={C.wineHi} size={26} /></Abs>
-      <Abs x={840} y={360} style={{opacity: prog(f, 84, 12, 'soft')}}><Chip text="一线江景，视野打开" color={C.teal} size={26} /></Abs>
+      <Abs x={840} y={360} style={{opacity: 1 - prog(f, 46, 12, 'soft')}}><Chip text="视线被挡" color={C.wineHi} size={26} /></Abs>
+      <Abs x={840} y={360} style={{opacity: prog(f, 84, 12, 'soft')}}><Chip text="一线江景" color={C.teal} size={26} /></Abs>
     </Panel>
   </Stage>;
 };
@@ -141,7 +141,7 @@ export const PeFlowPath: React.FC = () => {
         <g opacity={1 - .75 * dim}><FlowLine pts={BAD} color={C.wineHi} draw={bad} width={5} comet={null} flow={false} /></g>
         <FlowLine pts={GOOD} color={C.gold} draw={good} width={6} comet={good < 1 ? good : null} />
       </svg>
-      <Abs x={760} y={150} style={{opacity: bad * (1 - .5 * dim)}}><div style={{display: 'flex', alignItems: 'center', gap: 12}}><Tick p={bad} size={40} color={C.wineHi} cross /><Txt size={32} color={C.wineHi}>动线交叉</Txt></div><Txt size={24} color={C.mute} style={{marginTop: 8, marginLeft: 52}}>端菜要穿过客厅</Txt></Abs>
+      <Abs x={760} y={150} style={{opacity: bad * (1 - .5 * dim)}}><div style={{display: 'flex', alignItems: 'center', gap: 12}}><Tick p={bad} size={40} color={C.wineHi} cross /><Txt size={32} color={C.wineHi}>动线交叉</Txt></div><Txt size={24} color={C.mute} style={{marginTop: 8, marginLeft: 52}}>动线绕客厅</Txt></Abs>
       <Abs x={760} y={330} style={{opacity: good}}><div style={{display: 'flex', alignItems: 'center', gap: 12}}><Tick p={good} size={40} color={C.teal} /><Txt size={32} color={C.tealHi}>一条线</Txt></div><Txt size={24} color={C.mute} style={{marginTop: 8, marginLeft: 52}}>入户 → 厨房 → 餐厅</Txt></Abs>
     </Panel>
   </Stage>;
@@ -200,9 +200,9 @@ export const PeTransactionFlow: React.FC = () => {
   const tok = x0 + t * dx * 5;
   return <Stage plan={PE21} bg="city">
     <svg width={1920} height={1080} style={{position: 'absolute', left: 0, top: 0}}>
-      <line x1={x0} x2={x0 + dx * 5} y1={y} y2={y} stroke="rgba(255,255,255,.15)" strokeWidth={4} />
-      <line x1={x0} x2={tok} y1={y} y2={y} stroke={C.gold} strokeWidth={4} />
-      <line x1={x0} x2={tok} y1={y} y2={y} stroke={C.gold} strokeWidth={16} strokeOpacity={.25} />
+      <line x1={x0} x2={x0 + dx * 5} y1={y} y2={y} stroke="rgba(255,255,255,.15)" strokeWidth={4} strokeLinecap="round" />
+      <line x1={x0} x2={tok} y1={y} y2={y} stroke={C.gold} strokeWidth={4} strokeLinecap="round" />
+      <line x1={x0} x2={tok} y1={y} y2={y} stroke={C.gold} strokeWidth={16} strokeOpacity={.25} strokeLinecap="round" />
       <circle cx={tok} cy={y} r={12} fill="#FFF" /><circle cx={tok} cy={y} r={30} fill={C.gold} opacity={.3} />
     </svg>
     {STEPS.map(([n, d], i) => { const lit = prog(f, at + i * step - 4, 12, 'soft'), x = x0 + i * dx; return <React.Fragment key={n}>

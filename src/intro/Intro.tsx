@@ -4,7 +4,7 @@ import {Stage, useCam} from '../lib/Stage';
 import {En} from '../lib/ui';
 import {C, F} from '../theme';
 import {cl, prog} from '../mg/kit';
-import {TITLE, type IntroSpec} from '../plan/intro';
+import {IT, TITLE, flyerDepth, glintAt, type IntroSpec} from '../plan/intro';
 import type {Plan} from '../lib/motion';
 import {BRAND} from '../brand';
 
@@ -16,19 +16,20 @@ const rnd = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
 
 export const Intro: React.FC<{plan: Plan; spec: IntroSpec}> = ({plan, spec}) => {
   const f = useCurrentFrame(), cam = useCam(plan), chars = [...spec.title], n = chars.length, W = n * TITLE.size, x0 = 960 - W / 2;
-  const sweep = prog(f, 86, 30, 'pan'), rule = prog(f, 90, 22, 'push'), en = prog(f, 96, 14, 'soft');
+  // 时间表见 src/plan/intro.ts IT（v6.0.1 压缩：标题 66 帧落定，慢漂中段二次扫光）
+  const g2 = glintAt(plan.duration), sweep = f < g2 ? prog(f, IT.sweepAt, IT.sweepLen, 'pan') : prog(f, g2, IT.glintLen, 'pan'), rule = prog(f, IT.ruleAt, IT.ruleLen, 'push'), en = prog(f, IT.enAt, IT.enLen, 'soft');
   return <Stage plan={plan} bg="night" threeD bgDim={.08}>
     {/* 速度感：光尘按深度分布，随镜头前飞掠过 */}
     {Array.from({length: 70}, (_, i) => { const d = 200 + rnd(i) * 3200, {op, Z} = depth(cam.z, d); const x = 960 + (rnd(i + 99) - .5) * 2600, y = 540 + (rnd(i + 199) - .5) * 1500;
       return <div key={i} style={{position: 'absolute', left: x, top: y, width: 5, height: 5, borderRadius: 3, boxShadow: '0 0 8px rgba(220,234,255,.8)', background: i % 5 === 0 ? C.goldHi : '#DCEAFF', opacity: op * .6 * cl((Z + 2000) / 800), transform: `translateZ(${-d}px)`}} />; })}
     {/* 掠过的关键词卡 */}
-    {spec.flyers.map((y, i) => { const {op, blur} = depth(cam.z, y.d); return <div key={i} style={{position: 'absolute', left: y.x, top: y.y, transform: `translate(-50%,-50%) translateZ(${-y.d}px)`, opacity: op, filter: `blur(${blur}px)`}}>
+    {spec.flyers.map((y, i) => { const yd = flyerDepth(i, spec.flyers.length), {op, blur} = depth(cam.z, yd); return <div key={i} style={{position: 'absolute', left: y.x, top: y.y, transform: `translate(-50%,-50%) translateZ(${-yd}px)`, opacity: op, filter: `blur(${blur}px)`}}>
       <div style={{padding: '18px 34px', borderRadius: 22, background: 'linear-gradient(158deg, rgba(38,54,82,.86), rgba(12,18,31,.9))', border: `1px solid ${y.gold ? 'rgba(226,194,133,.5)' : 'rgba(188,214,255,.2)'}`, boxShadow: '0 30px 60px rgba(0,0,0,.5)'}}>
         <span style={{fontFamily: F.head, fontSize: 64, backgroundImage: y.gold ? GOLDM : SILVER, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', whiteSpace: 'nowrap'}}>{y.t}</span></div></div>; })}
     {/* 标题：质感金属字，逐字从前方落位 + 扫光 + 金线展开 */}
     <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, transform: `translateZ(${-TITLE.z}px)`, transformStyle: 'preserve-3d'}}>
-      <div style={{position: 'absolute', left: 960 - 700, top: TITLE.y - 330, width: 1400, height: 660, background: 'radial-gradient(ellipse at center, rgba(226,194,133,.16), rgba(226,194,133,0) 60%)', opacity: prog(f, 60, 30, 'soft')}} />
-      {chars.map((ch, i) => { const p = prog(f, 48 + i * 4, 22, 'push'), gold = i >= spec.goldFrom && i < spec.goldTo; return <div key={i} style={{position: 'absolute', left: x0 + i * TITLE.size, top: TITLE.y - TITLE.size * .62, width: TITLE.size, textAlign: 'center',
+      <div style={{position: 'absolute', left: 960 - 700, top: TITLE.y - 330, width: 1400, height: 660, background: 'radial-gradient(ellipse at center, rgba(226,194,133,.16), rgba(226,194,133,0) 60%)', opacity: prog(f, IT.glowAt, 26, 'soft')}} />
+      {chars.map((ch, i) => { const p = prog(f, IT.titleAt + i * IT.titleStep, IT.titleLen, 'push'), gold = i >= spec.goldFrom && i < spec.goldTo; return <div key={i} style={{position: 'absolute', left: x0 + i * TITLE.size, top: TITLE.y - TITLE.size * .62, width: TITLE.size, textAlign: 'center',
         transform: `translateZ(${(1 - p) * 600}px)`, opacity: cl(p * 1.6), filter: `blur(${(1 - p) * 10}px)`}}>
         <span style={{position: 'relative', fontFamily: F.head, fontSize: TITLE.size, lineHeight: 1.1, backgroundImage: gold ? GOLDM : SILVER, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
           filter: `drop-shadow(0 2px 0 rgba(255,255,255,.18)) drop-shadow(0 22px 34px rgba(0,0,0,.65))${gold ? ' drop-shadow(0 0 18px rgba(226,194,133,.35))' : ''}`}}>{ch}</span>

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "小滕风格模板6.0：房产科普 16:9 动效视频模板（Remotion）",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "render": "node scripts/render.mjs",

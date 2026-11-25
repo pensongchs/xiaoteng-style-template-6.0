@@ -5,6 +5,7 @@ import {En, GradText, Kicker, Txt} from '../lib/ui';
 import {track} from '../lib/motion';
 import {C, F, GOLD_TEXT, ICE_TEXT} from '../theme';
 import {Card, Chip, Pic, cl, prog, rise} from './kit';
+import {RINGS} from '../plan/textfit';
 import {CALC, MG17, MG18, MG19, MG20, MG21, MG22, MG23, MG24, RANK, TREND} from '../plan/mg';
 
 const TEAL_TEXT = 'linear-gradient(180deg,#E6FFF9 0%,#8EE6D5 50%,#2E9C89 100%)';
@@ -51,24 +52,28 @@ export const MgBarCompare: React.FC = () => {
 };
 
 /* 19 环形仪表（警戒区酒红） */
-export const MgRingGauge: React.FC = () => {
+/** 文案适配：center 给了就不显示百分比——环只表达「在安全线内 / 越线」（fill 是相对位置，不显示数值）；line1/line2 换右侧文字，chip 在 cueAt[0] 随台词出现 */
+type RingText = {center?: string; fill?: number; line1?: string; line2?: string; chip?: string; chipTone?: 'teal' | 'wine'; cueAt?: number[]};
+export const MgRingGauge: React.FC<RingText> = ({center, fill = .38, line1, line2 = '月供 ÷ 家庭收入', chip = '超出 35% 安全线', chipTone = 'wine', cueAt}) => {
   const f = useCurrentFrame(), e = track(f, MG19.opacity.card), p = prog(f, 20, 44, 'soft');
-  const R = 130, L = 2 * Math.PI * R, v = .38 * p;
+  const {R, stroke: SW} = RINGS['MG19-RingGauge'], L = 2 * Math.PI * R, v = fill * p, c0 = cueAt?.[0] ?? 62;
   return <Stage plan={MG19} bg="interior">
     <Card x={560} y={320} w={800} h={440} tone="ember" style={rise(e)}>
       <svg width={360} height={360} style={{position: 'absolute', left: 30, top: 40}}>
         <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={C.emberHi} /><stop offset="1" stopColor={C.wine} /></linearGradient></defs>
         <g transform="translate(180 180) rotate(-90)">
-          <circle r={R} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth={26} />
-          <circle r={R} fill="none" stroke={C.wine} strokeOpacity={.35} strokeWidth={26} strokeDasharray={`${L * .65} ${L}`} strokeDashoffset={-L * .35} />
-          <circle r={R} fill="none" stroke="url(#rg)" strokeWidth={26} strokeLinecap="round" strokeDasharray={`${L * v} ${L}`} />
-          <line x1={R - 24} x2={R + 24} y1={0} y2={0} transform={`rotate(${.35 * 360})`} stroke={C.goldHi} strokeWidth={3} />
+          <circle r={R} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth={SW} />
+          <circle r={R} fill="none" stroke={C.wine} strokeOpacity={.35} strokeWidth={SW} strokeDasharray={`${L * .65} ${L}`} strokeDashoffset={-L * .35} />
+          <circle r={R} fill="none" stroke="url(#rg)" strokeWidth={SW} strokeLinecap="round" strokeDasharray={`${L * v} ${L}`} />
+          {/* 安全线：环带内的细刻度 + 柔和端点，不出环 */}
+          <g transform={`rotate(${.35 * 360})`}><line x1={R - SW / 2 + 4} x2={R + SW / 2 - 4} y1={0} y2={0} stroke={C.goldHi} strokeOpacity={.75} strokeWidth={2.5} strokeLinecap="round" /></g>
         </g>
-        <foreignObject x={0} y={120} width={360} height={130}><div style={{textAlign: 'center'}}><GradText size={92} grad={EMBER_TEXT}>{Math.round(38 * p)}%</GradText></div></foreignObject>
+        <foreignObject x={0} y={center ? 140 : 132} width={360} height={110}><div style={{textAlign: 'center'}}><GradText size={center ? RINGS['MG19-RingGauge'].font : RINGS['MG19-RingGauge#num'].font} grad={center ? GOLD_TEXT : EMBER_TEXT}>{center ?? `${Math.round(38 * p)}%`}</GradText></div></foreignObject>
       </svg>
       <Pic src="mortgage.jpg" x={420} y={36} w={340} h={170} r={16} />
-      <Txt size={34} style={{position: 'absolute', left: 424, top: 236}}>月供 ÷ 家庭收入</Txt>
-      <div style={{position: 'absolute', left: 424, top: 300, ...rise(prog(f, 62, 14))}}><Chip text="超出 35% 安全线" color={C.wineHi} size={26} /></div>
+      {line1 && <Txt size={26} color={C.mute} style={{position: 'absolute', left: 424, top: 222}}>{line1}</Txt>}
+      <Txt size={34} style={{position: 'absolute', left: 424, top: line1 ? 258 : 236}}>{line2}</Txt>
+      <div style={{position: 'absolute', left: 424, top: line1 ? 320 : 300, ...rise(prog(f, c0, 14))}}><Chip text={chip} color={chipTone === 'teal' ? C.tealHi : C.wineHi} size={26} /></div>
     </Card>
   </Stage>;
 };
@@ -162,7 +167,7 @@ export const MgDonutSplit: React.FC = () => {
         <circle r={R} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth={48} />
         {SEG.map((s, i) => { const p = prog(f, 18 + i * 14, 20, 'push'); const off = acc; acc += s.v; return <circle key={s.k} r={R} fill="none" stroke={s.c} strokeWidth={48} strokeDasharray={`${Math.max(0, L * s.v * p - 4)} ${L}`} strokeDashoffset={-L * off} />; })}
       </g></svg>
-      <div style={{position: 'absolute', left: 40, top: 205, width: 420, textAlign: 'center'}}><GradText size={64} grad={GOLD_TEXT}>320</GradText><Txt size={24} color={C.mute}>总价 · 万</Txt></div>
+      <div style={{position: 'absolute', left: 40, top: 205, width: 420, textAlign: 'center'}}><GradText size={RINGS['MG23-DonutSplit'].font} grad={GOLD_TEXT}>320</GradText><Txt size={24} color={C.mute}>总价 · 万</Txt></div>
       <Pic src="downpayment.jpg" x={520} y={40} w={470} h={150} r={16} />
       {SEG.map((s, i) => <div key={s.k} style={{position: 'absolute', left: 524, top: 222 + i * 80, display: 'flex', alignItems: 'center', gap: 18, width: 460, ...rise(prog(f, 26 + i * 14, 14), 12)}}>
         <div style={{width: 18, height: 18, borderRadius: 5, background: s.c}} /><Txt size={30}>{s.k}</Txt>

@@ -51,7 +51,9 @@ export type Plan = {
   /** 所有透明度轨道（含元素入场、压暗），检查单调/回弹 */
   opacity: Record<string, Key[]>;
   focus: Focus[];
-  subs: {from: number; to: number; text: string}[];
+  /** 画面变化点（组件帧，可选）：片头由 mkIntro 按时间表算出；其他组件由 plan-check 从运镜关键帧 + COMP_SFX 动作帧推出 */
+  hits?: {f: number; what: string}[];
+  subs: {from: number; to: number; text: string; starts?: number[]; kw?: string[]}[];  // starts：各短语起点（只给编排对齐动作用，字幕整句直出不用它）；kw：本句重点词（1–2 个）
 };
 export const camTracks = (p: Plan) => camKeys(p.cam);
 /** 局部区间 0..1 进度（单调） */

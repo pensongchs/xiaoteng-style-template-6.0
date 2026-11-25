@@ -1,9 +1,9 @@
 import React from 'react';
-import {AbsoluteFill, Sequence, useCurrentFrame} from 'remotion';
-import {camAt, camTracks, prog} from './motion';
+import {AbsoluteFill, Freeze, Html5Audio, Sequence, staticFile, useCurrentFrame} from 'remotion';
+import {camAt, camTracks, prog, type Plan} from './motion';
 import {BgOverride, NoSubs, Subs} from './Stage';
 import {BG_TAGS} from '../plan/bgmap';
-import {shotLen, type Shot, type Trans} from '../plan/reel';
+import {DRIFT_RATE, shotLen, type Shot, type Trans} from '../plan/reel';
 import {COMP} from '../registry';
 import {C, F} from '../theme';
 
@@ -41,19 +41,33 @@ const Wrap: React.FC<{shots: Shot[]; i: number; label?: string}> = ({shots, i, l
     else if (outT.kind === 'gather') { const q = prog(f, t0, outT.len, 'dive'); tf = `scale(${1 - .85 * q})`; origin = `${fo.x}px ${fo.y}px`; op = 1 - q; }
     else if (outT.kind === 'pan') { const q = prog(f, t0, outT.len, 'pan'); tf = `translateX(${-q * 1152}px)`; op = 1 - q; }
   }
+  // 静止段：定格中 + 组件播完后，单向慢推（只放大不回退）
+  const held = s.hold ? Math.max(0, Math.min(f, s.hold.at + s.hold.len) - s.hold.at) : 0, cf = f + trim - held;
+  const still = held + Math.max(0, cf - s.plan.duration + 1), dz = 1 + DRIFT_RATE * still;
+  const bd = s.badge, bo = bd ? prog(f, (inT?.len ?? 0), 14, 'soft') : 0;
   return <AbsoluteFill style={{transform: tf || undefined, transformOrigin: origin, opacity: op, clipPath: clip, filter: filt}}>
-    <NoSubs.Provider value><BgOverride.Provider value={s.bgSrc && s.bg ? {src: s.bgSrc, dim: BG_TAGS[s.bg].dim} : undefined}><Sequence from={-trim} layout="none"><Comp {...(s.comp ? {plan: s.plan, ...s.props} : {})} /></Sequence></BgOverride.Provider></NoSubs.Provider>
+    <AbsoluteFill style={{transform: still ? `scale(${dz})` : undefined, transformOrigin: '960px 500px'}}>
+    <NoSubs.Provider value><BgOverride.Provider value={s.bgSrc && s.bg ? {src: s.bgSrc, dim: BG_TAGS[s.bg].dim, clock: f + trim} : undefined}>{s.hold && f >= s.hold.at && f < s.hold.at + s.hold.len
+      ? <Freeze frame={s.hold.at + trim}><Comp {...(s.comp ? {plan: s.plan} : {})} {...(s.props ?? {})} /></Freeze>
+      : <Sequence from={-trim + (s.hold && f >= s.hold.at ? s.hold.len : 0)} layout="none"><Comp {...(s.comp ? {plan: s.plan} : {})} {...(s.props ?? {})} /></Sequence>}</BgOverride.Provider></NoSubs.Provider>
+    </AbsoluteFill>
+    {bd && <div style={{position: 'absolute', left: 64, top: 48, display: 'flex', alignItems: 'baseline', gap: 14, opacity: bo, transform: `translateY(${(1 - bo) * -10}px)`}}>
+      <span style={{fontFamily: F.num, fontWeight: 700, fontSize: 40, color: C.gold}}>{bd.n}<span style={{fontSize: 24, color: C.mute}}>{` / ${bd.of}`}</span></span>
+      <span style={{fontFamily: F.cn, fontWeight: 700, fontSize: 24, color: C.text, letterSpacing: 2}}>{bd.cn}</span></div>}
     {label && <div style={{position: 'absolute', left: 64, top: 48, display: 'flex', gap: 14, alignItems: 'baseline', fontFamily: F.cn, fontWeight: 700, fontSize: 22, color: C.mute}}>
       <span style={{fontFamily: F.num, color: C.gold, fontSize: 24}}>{label.split(' ')[0]}</span>{label.split(' ').slice(1).join(' ')}</div>}
   </AbsoluteFill>;
 };
-/** 串联：各镜按衔接重叠；字幕由外层按「衔接中点」切换，始终单行 */
-export const Chain: React.FC<{shots: Shot[]; labels?: string[]}> = ({shots, labels}) => {
+/** 串联：各镜按衔接重叠；字幕由外层按「衔接中点」切换，始终单行。
+ *  subs（口播期）：整条片的字幕按音频时间码（绝对帧）显示，不再跟镜头走；audio：本期原声 */
+export const Chain: React.FC<{shots: Shot[]; labels?: string[]; subs?: Plan['subs']; audio?: string; sfx?: {frame: number; src: string; gainDb: number}[]}> = ({shots, labels, subs, audio, sfx}) => {
   const f = useCurrentFrame(), {st} = chainStarts(shots);
   let k = 0;
   for (let i = 1; i < shots.length; i++) if (f >= st[i] + shots[i].inTrans!.len / 2) k = i;
   return <AbsoluteFill style={{background: C.bg}}>
     {shots.map((s, i) => <Sequence key={i} from={st[i]} durationInFrames={shotLen(s)}><Wrap shots={shots} i={i} label={labels?.[i]} /></Sequence>)}
-    <Subs plan={shots[k].subs ? {...shots[k].plan, subs: shots[k].subs!} : shots[k].plan} frame={f - st[k] + (shots[k].trim ?? 0)} />
+    {subs ? <Subs plan={{...shots[0].plan, subs}} frame={f} /> : <Subs plan={shots[k].subs ? {...shots[k].plan, subs: shots[k].subs!} : shots[k].plan} frame={f - st[k] + (shots[k].trim ?? 0)} />}
+    {audio && <Html5Audio src={staticFile(audio)} />}
+    {sfx?.map((e, i) => <Sequence key={`sfx${i}`} from={e.frame} layout="none"><Html5Audio src={staticFile(e.src)} volume={Math.pow(10, e.gainDb / 20)} /></Sequence>)}
   </AbsoluteFill>;
 };

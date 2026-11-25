@@ -91,7 +91,9 @@ export const MgDrawer: React.FC = () => {
 };
 
 /* 15 折页展开 */
-export const MgFoldOpen: React.FC = () => {
+/** 内容参数：封面三行、底页和翻开页的标题与两枚标签（只换文字） */
+type FoldPage = {title: string; a: string; b: string};
+export const MgFoldOpen: React.FC<{cover?: [string, string, string]; en?: string; base?: FoldPage; flip?: FoldPage}> = ({cover = ['新房', '还是', '二手'], en = 'NEW OR RESALE', base = {title: '二手房', a: '现房现配套', b: '税费高、房龄老'}, flip = {title: '新房', a: '新小区、户型新', b: '期房有交付风险'}}) => {
   const f = useCurrentFrame(), e = track(f, MG15.opacity.card);
   const p = prog(f, FOLD.at, FOLD.dur, 'pan');
   const {x, y, w, h} = FOLD;
@@ -102,16 +104,16 @@ export const MgFoldOpen: React.FC = () => {
     <div style={{position: 'absolute', left: 30, top: 392, display: 'flex', flexDirection: 'column', gap: 14}}><Chip text={a} color={c} size={26} /><Chip text={b} color={C.wineHi} size={26} /></div>
   </Glass>;
   return <Stage plan={MG15} bg="dusk">
-    <div style={{position: 'absolute', left: x, top: y, width: w, height: h, opacity: e}}><Page title="二手房" img="yard.jpg" a="现房现配套" b="税费高、房龄老" tone="teal" c={C.tealHi} /></div>
+    <div style={{position: 'absolute', left: x, top: y, width: w, height: h, opacity: e}}><Page title={base.title} img="yard.jpg" a={base.a} b={base.b} tone="teal" c={C.tealHi} /></div>
     <div style={{position: 'absolute', left: x, top: y, width: w, height: h, perspective: 2200, opacity: e}}>
       <div style={{position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transformOrigin: '0 50%', transform: `rotateY(${-180 * p}deg)`}}>
         <div style={face}><Glass w={w} h={h} tone="wine" r={26}>
           <div style={{position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22}}>
-            <En size={20} color={C.wineHi}>NEW OR RESALE</En>
-            <Txt size={84} style={{fontFamily: F.head, fontWeight: 400}}>新房</Txt><Txt size={40} color={C.mute}>还是</Txt><Txt size={84} style={{fontFamily: F.head, fontWeight: 400}}>二手</Txt>
+            <En size={20} color={C.wineHi}>{en}</En>
+            <Txt size={84} style={{fontFamily: F.head, fontWeight: 400}}>{cover[0]}</Txt><Txt size={40} color={C.mute}>{cover[1]}</Txt><Txt size={84} style={{fontFamily: F.head, fontWeight: 400}}>{cover[2]}</Txt>
           </div>
         </Glass></div>
-        <div style={{...face, transform: 'rotateY(180deg)'}}><Page title="新房" img="new_vs_used.jpg" a="新小区、户型新" b="期房有交付风险" tone="gold" c={C.goldHi} /></div>
+        <div style={{...face, transform: 'rotateY(180deg)'}}><Page title={flip.title} img="new_vs_used.jpg" a={flip.a} b={flip.b} tone="gold" c={C.goldHi} /></div>
       </div>
     </div>
   </Stage>;

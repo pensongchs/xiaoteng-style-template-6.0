@@ -152,7 +152,7 @@ export const PeCommuteDistance: React.FC = () => {
         <circle cx={A[0]} cy={A[1]} r={14} fill={C.gold} /><circle cx={B[0]} cy={B[1]} r={14} fill={C.iceHi} opacity={cl(d * 2)} />
         <g transform="translate(330 480)"><circle r={80} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth={14} />
           <circle r={80} fill="none" stroke={C.teal} strokeWidth={14} strokeDasharray={`${2 * Math.PI * 80 * (35 / 60) * clk} 999`} transform="rotate(-90)" strokeLinecap="round" />
-          <line x1={0} y1={0} x2={60 * Math.sin(2 * Math.PI * (35 / 60) * clk)} y2={-60 * Math.cos(2 * Math.PI * (35 / 60) * clk)} stroke="#FFF" strokeWidth={4} strokeLinecap="round" /></g>
+          <line x1={0} y1={0} x2={60 * Math.sin(2 * Math.PI * (35 / 60) * clk)} y2={-60 * Math.cos(2 * Math.PI * (35 / 60) * clk)} stroke="#FFF" strokeOpacity={.8} strokeWidth={4} strokeLinecap="round" /></g>
       </svg>
       <Abs x={A[0] - 30} y={A[1] + 24}><Txt size={24} color={C.goldHi}>家</Txt></Abs>
       <Abs x={B[0] - 20} y={B[1] - 56} style={{opacity: d}}><Txt size={24} color={C.iceHi}>公司</Txt></Abs>

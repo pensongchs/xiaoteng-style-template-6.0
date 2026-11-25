@@ -38,7 +38,7 @@ export const BG_TAGS: Record<Theme, {zh: string; kind: 'aerial' | 'still'; dim: 
 };
 /** 每期素材目录（fetch_bg 下载处理后的成片背景）；模板里不放任何素材 */
 export const epBgSrc = (ep: string, t: Theme) => `video/ep/${ep}/${t}.mp4`;
-export const epKey = (name: string) => name.replace(/^FILM-/, '');
+export const epKey = (name: string) => name.replace(/^(FILM|EP)-/, '');
 /** 文案关键词 → 画面标签候选（越具体越靠前）。每条给 1–3 个候选，编排器在「最多 2 次、不相邻」约束下依次取。 */
 export const BG_RULES: {re: RegExp; bg: Theme[]}[] = [
   {re: /江景|河景|跨河|桥|滨江/, bg: ['river', 'skyline']},
@@ -86,3 +86,8 @@ export const SEARCH_GUIDE = [
 ];
 /** 航拍段数下限、有人物段数上限（plan:check 第 12 项） */
 export const AERIAL_MIN = .6, PEOPLE_MAX = 1;
+/** 背景虚化（v6.0.1，老板 2026-11-25：背景太糊，稍微降一点）：tools/fetch_bg.mjs 预处理 gblur σ = BG_BLUR.sigma。
+ *  旧值 σ10 → 新值 σ7（降 30%）。压暗 / 调色（eq brightness -0.03 · saturation 0.82 · contrast 0.96）和各标签 dim 不变，色板不变。
+ *  manifest 每条记 blurSigma；plan:check 第 12 项发现旧素材（没记或 ≠ 当前值）会提示重跑 fetch_bg。 */
+export const BG_BLUR = {sigma: 7, prev: 10} as const;
+export const BG_EQ = 'eq=brightness=-0.03:saturation=0.82:contrast=0.96';

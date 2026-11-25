@@ -72,7 +72,8 @@ const AREAS: {n: string; pts: Pt[]}[] = [
   {n: '滨江', pts: [[1240, 330], [1480, 300], [1560, 640], [1260, 760], [1080, 610]]},
   {n: '高新', pts: [[1500, 120], [1860, 160], [1840, 480], [1520, 420]]},
 ];
-export const MgDistrictHighlight: React.FC = () => {
+/** 内容参数：锁定板块的标签（只换文字） */
+export const MgDistrictHighlight: React.FC<{hiLabel?: string; names?: string[]; sub?: string; cueAt?: number[]}> = ({hiLabel = '滨江板块 · 均价 3.6 万', names, sub, cueAt}) => {
   const f = useCurrentFrame(), hi = prog(f, 36, 22, 'soft');
   const ctr = (p: Pt[]) => p.reduce((a, b) => [a[0] + b[0] / p.length, a[1] + b[1] / p.length], [0, 0]);
   return <MapStage plan={MG27}>
@@ -84,7 +85,8 @@ export const MgDistrictHighlight: React.FC = () => {
           {isH && <path d={d} pathLength={1} fill="none" stroke="#FFF" strokeWidth={3} strokeDasharray=".06 .94" strokeDashoffset={-(f / 90)} opacity={hi} />}
         </g>; })}
     </MapSvg>
-    {AREAS.map((a, i) => { const [x, y] = ctr(a.pts); const isH = a.n === '滨江'; return <Label key={a.n} x={x} y={y - 24} anchor="c" text={isH ? '滨江板块 · 均价 3.6 万' : a.n} color={isH ? C.goldHi : C.ice} size={isH ? 22 : 24} p={prog(f, 10 + i * 8, 14, 'soft') * (isH ? 1 : 1 - .5 * hi)} />; })}
+    {AREAS.map((a, i) => { const [x, y] = ctr(a.pts); const isH = a.n === '滨江'; return <Label key={a.n} x={x} y={y - 24} anchor="c" text={isH ? hiLabel : names?.[i] ?? a.n} color={isH ? C.goldHi : C.ice} size={isH ? 22 : 24} p={prog(f, 10 + i * 8, 14, 'soft') * (isH ? 1 : 1 - .5 * hi)} />; })}
+    {sub && AREAS.filter((a) => a.n === '滨江').map((a) => { const [x, y] = ctr(a.pts); return <Label key="sub" x={x} y={y + 22} anchor="c" text={sub} color={C.text} size={22} p={prog(f, cueAt?.[0] ?? 80, 14, 'soft')} />; })}
   </MapStage>;
 };
 
@@ -122,7 +124,7 @@ export const MgSchoolZone: React.FC = () => {
     </MapSvg>
     <Label x={SCHOOL.x - 60} y={SCHOOL.y - 70} text="重点小学" color={C.goldHi} size={22} p={prog(f, 18, 12, 'soft')} />
     <div style={{position: 'absolute', left: SCHOOL.A.x - 40, top: SCHOOL.A.y + 22, display: 'flex', alignItems: 'center', gap: 8, opacity: prog(f, 48, 10, 'soft')}}><Tick p={prog(f, 50, 14, 'soft')} size={36} color={C.teal} /><Chip text="A 在划片内" color={C.teal} size={20} dot={false} /></div>
-    <div style={{position: 'absolute', left: SCHOOL.B.x - 40, top: SCHOOL.B.y + 22, display: 'flex', alignItems: 'center', gap: 8, opacity: prog(f, 76, 10, 'soft')}}><Tick p={prog(f, 78, 14, 'soft')} size={36} color={C.wineHi} cross /><Chip text="B 更近却在片外" color={C.wineHi} size={20} dot={false} /></div>
+    <div style={{position: 'absolute', left: SCHOOL.B.x - 40, top: SCHOOL.B.y + 22, display: 'flex', alignItems: 'center', gap: 8, opacity: prog(f, 76, 10, 'soft')}}><Tick p={prog(f, 78, 14, 'soft')} size={36} color={C.wineHi} cross /><Chip text="B 近 · 划片外" color={C.wineHi} size={20} dot={false} /></div>
   </MapStage>;
 };
 

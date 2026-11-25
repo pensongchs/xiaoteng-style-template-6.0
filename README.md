@@ -19,7 +19,7 @@ npx tsc --noEmit -p . && npm run plan:check
 
 ## 出片流程（详见 SKILL.md 第二节）
 
-音频 → 时间码字幕 → 在 `src/plan/compose.ts` 按 `Script` 格式写本期文案 → 编排器按关系词定转场、按关键词字典选组件（同期不重复）→ `bash tools/fetch_bg.sh <期名>` 现搜现下背景 → `npm run plan:check` 全部通过 → 只出关键帧预览（`npm run stills:v31`）→ 老板确认后 `npm run render` → 确认后才导出。
+音频 → 时间码字幕（`tools/ep_subs.py`）→ 每句重点词（`tools/sub_kw.mjs` 建议 + 逐句核对，写进 `fix.json` 的 `kw`）→ 写 `src/plan/ep/<期名>.ts`（`composeTimed`，首组只放第一句）并在 `src/plan/episodes.ts` 登记 → 编排器按关系词定转场、按关键词字典选组件（同期不重复）→ `bash tools/fetch_bg.sh <期名>` 现搜现下背景 → `npm run plan:check` 全部通过 → 只出关键帧预览（`npm run stills:v31`）→ 老板确认后 `npm run render` → 确认后才导出。
 
 ## 背景素材（每期现搜现下）
 
@@ -41,11 +41,28 @@ npx tsc --noEmit -p . && npm run plan:check
 
 ## 命令
 ```bash
-npm run plan:check      # 分镜秒级检查（运镜目的/急推/保持段/透明度/安全区/字幕/翻牌顺序/组件数/串联衔接/地图过桥/字幕无标点/背景 ≤2 次且不相邻）
+npm run plan:check      # 分镜秒级检查（运镜目的/急推/保持段/透明度/安全区/字幕/翻牌顺序/组件数/串联衔接/口播期编排/文案适配/画面文字/音效/地图过桥/字幕无标点/背景/整句直出+重点词/开头节奏）
 npm run render          # 先 plan:check，再出全部整片；可带 intros|films|cat7|overview|cats|story 只出一部分
 npm run stills:v31      # 先 plan:check，只出 v3.1 关键帧预览（可带组名）
-bash tools/fetch_bg.sh <期名> [--plan]   # 每期背景素材现搜现下 → public/video/ep/<期名>/
+bash tools/fetch_bg.sh <期名> [--plan]   # 每期背景素材现搜现下 → public/video/ep/<期名>/（gblur σ7）
+node --no-warnings tools/fetch_sfx.mjs <期名>      # 每期音效现搜现下（CC0 / Pixabay）
+node --no-warnings tools/sub_kw.mjs work/ep/<期名> [--write]   # 每句重点词建议（AI 必须逐句核对）
+node --no-warnings scripts/stills_ep.mjs <期名>    # 口播期关键帧（每句 1 张，不出整片）
+node --no-warnings scripts/render_ep.mjs <期名> [--hq]   # 老板确认后才出口播期整片（自动校正 AAC 延迟）
 python3 tools/make_bg_mosaic.py <段表.json> <输出.jpg> <标题>   # 背景拼图总览
 npm run check:flicker   # 成片逐帧亮度检查
 npm run studio
 ```
+
+## 更新记录
+
+### v6.0.1（2026-11-25）
+- **开头节奏更紧凑**（老板 t182u）：片头 5s → 3.2–4.0s（96–120 帧，按首句长度生成），0 帧起飞、不定格；飞字 12–42 帧均匀掠过，标题 66 帧落定，慢漂中段二次扫光。plan:check 第 15 项：前 5s 变化点 ≥7 个、首个 ≤6 帧、间隔 ≤30 帧（1.0s）；5s 内开始的镜头 ≤6s；前 10s 不定格。
+- **字幕整句直出**（老板 t182u）：`SUB_REVEAL = 'line'`，每句起点帧整行出现，不再按短语 / 台词节奏逐段出现。plan:check 14a 查常量和组件源码。
+- **每句都标重点词**（老板 t182u）：字幕数据加 `kw`（1–2 个、2–6 字、合计 ≤40%、句中原词），样式同原数字高亮（香槟金渐变 + 金色下划光）。`tools/sub_kw.mjs` 出建议，`tools/ep_subs.py` 从 `fix.json` 写入。plan:check 14b 每句检查。
+- **背景虚化降 30%**（老板 2026-11-25）：`gblur σ10 → σ7`（`BG_BLUR`），压暗调色、提亮、色板不变；manifest 记 `blurSigma`，旧素材提示重跑。
+- 合入此前已确认的规则：口播期真实音频时间码编排（`composeTimed`、`episodes.ts`、`render_ep.mjs` 自动校正 AAC 2048 采样延迟、`tools/av_lag.py`、`tools/check_ep.py`）、MG 按文案适配（8c，`adapt.ts`）、画面文字规范（8d / 13，`textfit.ts`）、音效规划（8e / 8f，`sfx.ts`、`tools/fetch_sfx.mjs`）。
+- 新预览：`references/08`–`11`（样片 A 关键帧：片头前飞、标题落定、换句首帧整句直出、正片重点词）。
+
+### v6.0.0（2026-11-25）
+- v3.1 定版：SKILL 硬规则、编排器、plan:check、素材现搜现下、地图沿路过桥、无标点字幕。

@@ -30,12 +30,14 @@ const Mystery: React.FC = () =>
     <En size={18} style={{position: 'absolute', left: 0, right: 0, bottom: 40, textAlign: 'center'}} color="rgba(156,196,255,.55)">TO BE REVEALED</En>
   </Glass>;
 
-export const S1ThreeFactors: React.FC = () => {
+/** 内容参数：标题、英文副标、三张卡的词和英文（只换文字，配图和色调不变） */
+export const S1ThreeFactors: React.FC<{title?: string; en?: string; words?: [string, string][]}> = ({title = '买房选楼层', en = 'CHOOSING THE RIGHT FLOOR', words}) => {
+  const D = DATA.map((d, i) => (words?.[i] ? {...d, word: words[i][0], sub: words[i][1]} : d));
   const f = useCurrentFrame();
   return <Stage plan={S1} bg="dusk">
     <div style={{position: 'absolute', left: 0, right: 0, top: 112, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, opacity: track(f, S1.opacity.title)}}>
-      <Metal size={92}>买房选楼层</Metal>
-      <En size={20} color="rgba(214,226,244,.5)">CHOOSING THE RIGHT FLOOR</En>
+      <Metal size={92}>{title}</Metal>
+      <En size={20} color="rgba(214,226,244,.5)">{en}</En>
     </div>
     {S1_CARDS.map((pos, i) => {
       const l = track(f, S1_LIT[i]), a = Math.max(0, (l - .5) * 2), dm = Math.max(0, (.5 - l) * 2);
@@ -49,8 +51,8 @@ export const S1ThreeFactors: React.FC = () => {
         <div style={{position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: i === 2 ? `rotateY(${180 * flipP}deg)` : undefined}}>
           {i === 2 ? <>
             <div style={faceStyle}><Mystery /></div>
-            <div style={{...faceStyle, transform: 'rotateY(180deg)'}}><Face d={DATA[2]} gold={a} /></div>
-          </> : <div style={faceStyle}><Face d={DATA[i]} gold={a} /></div>}
+            <div style={{...faceStyle, transform: 'rotateY(180deg)'}}><Face d={D[2]} gold={a} /></div>
+          </> : <div style={faceStyle}><Face d={D[i]} gold={a} /></div>}
         </div>
       </div>;
     })}
