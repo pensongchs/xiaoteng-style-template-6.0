@@ -1,0 +1,37 @@
+# HANDOFF · 小滕风格模板6.0 → GitHub 私密仓库
+
+给 GitHub 仓库管理员。本包只在本地 `git init` 并提交，**未推送、未配置远端**。
+
+## 推送信息
+
+- **建议仓库**：`pensongchs/xiaoteng-style-template-6.0`
+- **可见性**：**Private（私密）**
+- **本地包路径**：`/workspace/小滕风格模板6.0/`（分支 `main`）
+- **模板内容提交**：`aded9b2d491ae747e344eb895ab91a52ca4944e0`（「小滕风格模板6.0：v3.1 定版…」）；本 HANDOFF.md 在其后一个提交里，推送时整个 main 一起推。
+- **建议 tag**：`v6.0.0`，打在推送时的 main HEAD 上。
+- **仓库描述建议**：小滕风格模板6.0（房产科普 16:9 动效视频模板，Remotion；SKILL 硬规则 + 自动编排 + plan:check）
+- **Skill 标题**：小滕风格模板6.0（SKILL.md frontmatter：name `xiaoteng-style-template-6-0`，title「小滕风格模板6.0」）
+
+## 旧 6.0 情况
+
+- 本机 `/workspace`、`/home/box` 下都**没找到**旧的「小滕视频风格模板6.0」本地包或 git 仓库，所以没有可备份的内容。
+- GitHub 账号 `pensongchs` 下也**没有** 6.0 仓库（2026-11-25 查询，搜 `xiaoteng` 和名称含 `6.0`）。现有的是 5.0（公开）、5.1（私密）等。
+- 所以这次是**新建仓库**。如果你那边其实有旧 6.0 仓库（其他账号或组织下），倾向做法是：推到旧 6.0 私密仓库作为新主版本，先给旧 main 打 tag（如 `v6.0-legacy`）保留，再推本包并打 `v6.0.0`。需要强推覆盖 main 的话，先和老板确认。
+
+## 包里有什么
+
+- `SKILL.md`：AI 执行硬规则（画面规格、出片流程、运镜、转场表、片头、字幕、地图路线、素材搜索规则、禁止事项）
+- `PLAN.md` 细则、`README.md` 命令
+- Remotion 工程：`src/`、`scripts/`、`tools/`、`public/`（字体、卡内示例图、USGS 卫星底、路网底、grain），以及 `package.json`、`package-lock.json`、`tsconfig.json`、`remotion.config.ts`
+- `references/`：只放最终预览图（关键帧总览、样片 A 背景拼图、6 张代表关键帧）
+
+## 不在包里（已 .gitignore）
+
+- `node_modules/`（`npm install` 安装）
+- `work/`、`public/video/ep/*`：每期现搜的背景素材，模板不内置视频素材
+- `previews/`、`out/`、旧版 archive、stock 原片
+
+## 校验
+
+- `npx tsc --noEmit -p .` 通过；`npm run plan:check` 全部通过（3 条 ⚠ 只是提示示例期的背景素材还没下载，属正常）。
+- 推送后请核对远端 main 和 tag 指向的 commit 与本地一致，并确认仓库为 Private。
