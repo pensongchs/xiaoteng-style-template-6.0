@@ -5,6 +5,7 @@
  *   期名 = 编排结果名去掉 FILM- 前缀（如 A-首付不够怎么办），或 Story-这套房值不值得买
  * 【素材搜索指令】见 src/plan/bgmap.ts → SEARCH_GUIDE（运行时会打印，并写进 bg_plan.json）：
  *   城市/楼盘航拍为主（占绝大多数），其次无人物空镜；禁止外国人/非东亚面孔、人民币、国徽国旗（含中国国旗）和党政标志；外币可以用；尽量避开外文招牌、外国车牌、教堂；
+ *   避开宗教建筑元素（圆顶 / 穹顶、十字架、教堂尖塔 / 宣礼塔，沙盘模型里的也算），标注 religiousBuildings=false；
  *   不要水印、低清；搜索词优先带 China / Shanghai / Shenzhen / Chongqing / Changsha aerial；有人物只许东亚面孔且每期最多 1 段；
  *   1080p+、≥8s；每条入选素材要标注 desc / people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag / city（看过画面再填），plan:check 会查。
  * 步骤：
@@ -70,13 +71,16 @@ const fileOf = (p) => p.file ?? (p.provider === 'pexels' ? `https://www.pexels.c
 const manifest = {};
 for (const t of tags) {
   let p = plan.picks[t];
-  const reuse = REUSE && fs.existsSync(`${raw}/${t}.mp4`) && oldMf[t];
+  // 复用原片只在 picks 没换片时（换了片就重新下载）；picks 的人工标注总是覆盖旧 manifest
+  const reuse = REUSE && fs.existsSync(`${raw}/${t}.mp4`) && oldMf[t] && (!p || (p.provider === oldMf[t].provider && +p.id === +oldMf[t].id));
+  const rel = reuse && !p ? oldMf[t] : p;
+  if (rel && rel.reviewed !== false && rel.religiousBuildings !== false) { console.error(`✗ ${t}：${rel.provider}#${rel.id} 没标 religiousBuildings=false（画面不得有圆顶 / 十字架 / 尖塔等宗教建筑，看过整条再标）`); process.exitCode = 1; continue; }
   if (reuse) {
     const rf = `${raw}/${t}.mp4`, of = `${out}/${t}.mp4`, dur = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', rf]).toString().trim();
     const slow = Math.max(1, 12 / Math.min(oldMf[t].origDur ?? dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
-    usedIds.add(`${oldMf[t].provider}:${oldMf[t].id}`); manifest[t] = {...oldMf[t], out: of, blurSigma: BG_BLUR.sigma}; console.log(`✓ ${t} ← 复用已下载原片 ${oldMf[t].provider}#${oldMf[t].id}`); continue;
+    usedIds.add(`${oldMf[t].provider}:${oldMf[t].id}`); manifest[t] = {...oldMf[t], ...(p ?? {}), file: undefined, out: of, blurSigma: BG_BLUR.sigma}; console.log(`✓ ${t} ← 复用已下载原片 ${oldMf[t].provider}#${oldMf[t].id}`); continue;
   }
   for (const q of p ? [] : plan.tags[t].queries) { p = PX ? await searchPexels(q) : PB ? await searchPixabay(q) : undefined; if (p) break; }
   if (!p) { console.error(`✗ ${t}：没有 API key 也没有 picks。请按 bg_plan.json 里的 queries 网页搜索 Pexels / Pixabay，填 picks.${t} = {provider, id, title, author, url} 后重跑`); process.exitCode = 1; continue; }
@@ -93,9 +97,11 @@ for (const t of tags) {
   const slow = Math.max(1, 12 / Math.min(dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
-  if (p.reviewed === false) console.warn(`⚠ ${t}：API 自动选中，还没人工看画面标注 people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag，plan:check 会报错；看过后把标注填进 picks 再跑`);
+  if (p.reviewed === false) console.warn(`⚠ ${t}：API 自动选中，还没人工看画面标注 people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag / religiousBuildings，plan:check 会报错；看过后把标注填进 picks 再跑`);
   manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of, blurSigma: BG_BLUR.sigma};
   console.log(`✓ ${t} ← ${p.provider}#${p.id}「${p.title ?? ''}」${p.author ?? ''} ${w}×${h} ${dur.toFixed(1)}s`);
 }
+if (process.exitCode) { console.error(`✗ 有素材没处理好，旧 manifest 保持不动（改好 picks 再跑）`); process.exit(1); }
 fs.writeFileSync(`${out}/manifest.json`, JSON.stringify({ep, fetched: new Date().toISOString(), segments: segments.map((s) => ({i: s.i, tag: s.tag, match: s.match, keywords: s.keywords})), sources: manifest}, null, 1));
 console.log(`→ ${out}/manifest.json`);
+if (fs.existsSync(`${out}/manifest.json`)) execFileSync('node', ['tools/bg_luma.mjs', ep], {stdio: 'inherit'});

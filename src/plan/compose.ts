@@ -14,9 +14,9 @@ import {PLANS} from './plans.ts';
 import {MG_PLANS, FLOOR, floorY} from './mg.ts';
 import {PE_PLANS} from './pe.ts';
 import {MG33R, STORY, type Shot, type TransKind} from './reel.ts';
-import {bgCandidates, CITY, epBgSrc, epKey, pickBgs, pickScenes, sceneCands, type BgMatch, type Theme} from './bgmap.ts';
+import {BG_MAX_USE, BG_TAGS, bgCandidates, CITY, epBgSrc, epKey, pickBgs, pickScenes, sceneCands, type BgMatch, type Theme} from './bgmap.ts';
 import {hookEnd, pickHook, pickOutro, OUTRO, type Outro} from './script.ts';
-import {mkOutro, outroLen} from './outro.ts';
+import {mkOutro, outroLen, OUTRO_LOOK, estLuma, outroRatio} from './outro.ts';
 import {COMP_BG} from './compbg.ts';
 import {planSfx, type SfxEvent} from './sfx.ts';
 import {autoKw} from './subkeys.ts';
@@ -31,13 +31,22 @@ export const REL_RULES: {re: RegExp; rel: Rel}[] = [
 ];
 export const REL_TRANS: Record<Rel, TransKind> = {detail: 'expand', parallel: 'pan', turn: 'cross', summary: 'gather', next: 'cross'};
 export const LEXICON: {re: RegExp; id: string}[] = [
-  // t173u 扩展（新话题只映射到已有组件；放在前面，避免被「得房率/楼龄/利率」等通用词抢走）
-  {re: /四个核心判断|几个判断/, id: 'MG38-Checklist'}, {re: /封顶预售|现房新规|新房规则/, id: 'S8-Timeline3D'}, {re: /看似便宜|实则/, id: 'MG31-HighlightStrike'},
-  {re: /新标准|旧产品/, id: 'MG42-VsSplit'}, {re: /成交主力|二手房.*主力/, id: 'MG15-FoldOpen'}, {re: /价差|降了多少/, id: 'S5-FlipCompare'},
-  {re: /拉开.*距离|缺乏竞争力/, id: 'MG40-DecisionTree'}, {re: /普涨|板块.*调整/, id: 'MG27-DistrictHighlight'}, {re: /密集换手|抛压/, id: 'S10-Converge'},
-  {re: /远郊|三四线|库存.*高企/, id: 'MG39-ProsConsScale'}, {re: /标尺/, id: 'S1-ThreeFactors'}, {re: /顶格负债|备用金/, id: 'MG19-RingGauge'},
+  // 一、通用语义类别（v6.0.2：按「文案在说什么」选组件，不写任何一期的原句；放在前面，避免被「得房率 / 楼龄 / 利率」等话题词抢走）
+  {re: /[一二两三四五六七八九十几\d]+\s*[个条点项步](?:核心|关键|重要|主要)?(?:判断|要点|建议|原则|方面|问题|误区|坑|信号|指标|变化|变量)|清单|逐条/, id: 'MG38-Checklist'},  // 数量列举
+  {re: /新规|政策|规则|预售|封顶|交付|现房|期房|周期|时间线|节点|阶段|今年|明年|去年/, id: 'S8-Timeline3D'},                                   // 时间节点 / 政策流程
+  {re: /看似|看起来|表面上|实则|其实|实际上|警惕|小心|陷阱|踩坑|避坑/, id: 'MG31-HighlightStrike'},                                   // 表象 vs 实质 / 风险警示
+  {re: /还是|对比|相比|区别|分清|二选一|新旧|VS|vs/, id: 'MG42-VsSplit'},                                                                 // 两类对比
+  {re: /主力|主流|主导|已成|成了|变成|转向|份额/, id: 'MG15-FoldOpen'},                                                                   // 结构转变（谁成了主角）
+  {re: /价差|差价|降了|降价|涨了|贵了|便宜了|折扣|打折|让利/, id: 'S5-FlipCompare'},                                                       // 价格比较
+  {re: /如果|假如|要是|一旦|否则|只会|就会|那就/, id: 'MG40-DecisionTree'},                                                               // 条件判断
+  {re: /板块|片区|区域|城区|核心区|普涨|分化|回暖/, id: 'MG27-DistrictHighlight'},                                                         // 区域 / 板块分化
+  {re: /换手|抛压|消化|流入|涌入|聚集|供需|去化/, id: 'S10-Converge'},                                                                     // 供需 / 汇聚
+  {re: /远郊|郊区|三四线|县城|利弊|优缺点|两面|值不值|盲目/, id: 'MG39-ProsConsScale'},                                                     // 利弊权衡 / 城市层级
+  {re: /标尺|标准|尺子|维度|衡量|参照|几个因素|三个方面/, id: 'S1-ThreeFactors'},                                                           // 衡量标准 / 维度
+  {re: /负债|备用金|安全线|上限|红线|底线|占收入/, id: 'MG19-RingGauge'},                                                                   // 风险安全线 / 比例上限
+  // 二、通用话题词（价格、首付月供、户型、楼层、交通、学区、配套、交易…）
   {re: /首付.*(差|不够)|首付三成/, id: 'PE01-DownPayment'}, {re: /公积金|组合贷/, id: 'MG23-DonutSplit'}, {re: /利率/, id: 'PE04-RateDial'},
-  {re: /一年就是|月供.*一年/, id: 'PE03-MonthlyCalendar'}, {re: /占收入|安全线|35%/, id: 'MG19-RingGauge'}, {re: /利息|本息/, id: 'PE02-LoanInterest'},
+  {re: /一年就是|月供.*一年/, id: 'PE03-MonthlyCalendar'}, {re: /占收入|安全线|收入占比/, id: 'MG19-RingGauge'}, {re: /利息|本息/, id: 'PE02-LoanInterest'},
   {re: /得房率|套内|公摊/, id: 'PE06-UsableArea'}, {re: /单价/, id: 'PE20-UnitVsTotal'}, {re: /高中低|三个区/, id: 'MG41-FloorSection'},
   {re: /楼间距|挡光/, id: 'PE09-BuildingSpacing'}, {re: /采光|通风|南北通透/, id: 'PE10-SunWind'}, {re: /景观|视野|江景/, id: 'PE12-ViewScape'},
   {re: /梯户比|等梯|电梯/, id: 'PE17-ElevatorRatio'}, {re: /嫌恶|高架|垃圾站|高压线/, id: 'PE19-Nimby'}, {re: /朝向|朝南/, id: 'PE18-Orientation'},
@@ -57,17 +66,20 @@ const ANCHOR: Record<string, Rect> = {
 };
 export const ALL_PLANS: Plan[] = [...PLANS, ...MG_PLANS, MG33R, ...PE_PLANS];
 const byId = Object.fromEntries(ALL_PLANS.map((p) => [p.id, p]));
+/** 段落文案 → 命中的语义类别组件（第一条命中；plan-neg 用没见过的句子测通用性） */
+export const lexOf = (para: string) => LEXICON.find((l) => l.re.test(para))?.id;
 export const anchorOf = (p: Plan): Rect => ANCHOR[p.id] ?? p.focus[p.focus.length - 1].rect;
 /** v6.0.2：hook = 首屏钩子（从文案摘的原文，≤12 字，见 script.ts）；outro = 署名后的软收尾卡（预告/悬念/回顾，不引导关注）；
+ *  bgLuma = 本期背景素材实测亮度（tools/bg_luma.mjs 生成），收尾卡据此挑背景、算提亮；
  *  syn = 本期 MG 标签同义词（标签 → 文案原词），bgWhy = 场景匹配率不到 SCENE_MIN 时的说明 */
-export type EpText = {hook?: {text: string; line: number; why?: string}; outro?: Outro & {dur?: number}; syn?: Record<string, string>; bgWhy?: string};
+export type EpText = {bgLuma?: Record<string, number>; /** 收尾卡背景人工指定（自动挑的那条看过画面不合适时用，必须写原因；亮度仍按 19b 校验，提亮自动算） */ outroBg?: {bg: Theme; why: string}; hook?: {text: string; line: number; why?: string}; outro?: Outro & {dur?: number}; syn?: Record<string, string>; bgWhy?: string};
 export type Script = {intro: IntroSpec; introPlan: Plan; paras: string[]} & EpText;
 /** 收尾卡镜头：接在署名句之后，fade 衔接；上一镜多留 OUTRO.fade 帧给淡化（不压最后一句台词） */
 export const outroShot = (o: Outro & {dur?: number}): Shot => ({plan: mkOutro(o.dur), dur: outroLen(o.dur), props: {kind: o.kind, text: o.text, dur: outroLen(o.dur)}, inTrans: {kind: 'fade', len: OUTRO.fade}});
 /** 编排器补齐：没写 hook/outro 时用自动摘取（plan:check 仍要求口播期显式写进计划） */
 export const hookOf = (sc: {hook?: EpText['hook']}, lines: string[], onScreen: number[]) => sc.hook ?? (() => { const c = pickHook(lines, onScreen); return c ? {text: c.text, line: c.line} : undefined; })();
 export const outroOf = (sc: {outro?: EpText['outro']}, lines: string[]): EpText['outro'] => sc.outro ?? pickOutro(lines);
-export type Composed = {name: string; shots: Shot[]; log: {para: string; id: string; rel: Rel; trans?: TransKind; bg?: string}[]; intro: IntroSpec; hook?: EpText['hook']; outro?: EpText['outro']; bgMatch: BgMatch[]; textLines: string[]; hookOn: number[]; planned: {hook: boolean; outro: boolean}};
+export type Composed = {name: string; shots: Shot[]; log: {para: string; id: string; rel: Rel; trans?: TransKind; bg?: string}[]; intro: IntroSpec; hook?: EpText['hook']; outro?: EpText['outro']; bgMatch: BgMatch[]; textLines: string[]; bgLuma?: Record<string, number>; outroBg?: EpText['outroBg']; hookOn: number[]; planned: {hook: boolean; outro: boolean}};
 export const relOf = (text: string): Rel => REL_RULES.find((r) => r.re.test(text))?.rel ?? 'next';
 const lineFrames = (t: string) => 18 + [...t].length * 4;
 
@@ -100,12 +112,12 @@ export const compose = (name: string, sc: Script): Composed => {
   });
   // 背景：每段按文案关键词给候选（再补组件默认主题），统一过「最多 2 次、不相邻」
   if (outro) shots.push(outroShot(outro));
-  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...sc.paras], shots.map((s) => (s.subs ?? []).flatMap((x) => x.kw ?? [])), !!outro);
+  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...sc.paras], shots.map((s) => (s.subs ?? []).flatMap((x) => x.kw ?? [])), !!outro, sc.bgLuma, sc.outroBg);
   bgMatch.slice(1, 1 + sc.paras.length).forEach((m, i) => { log[i].bg = shots[i + 1].bg; });
-  return {name, shots, log, intro, hook, outro, bgMatch, textLines: allLines, hookOn: [0], planned: {hook: !!sc.hook, outro: !!sc.outro}};
+  return {name, shots, log, intro, hook, outro, bgMatch, bgLuma: sc.bgLuma, outroBg: sc.outroBg, textLines: allLines, hookOn: [0], planned: {hook: !!sc.hook, outro: !!sc.outro}};
 };
 /** v6.0.2 背景分配：片头/收尾卡 = 城市航拍；正片每段先按本段 kw、再按全文映射到具体房产场景（SCENE_MAP），再补组件默认主题，最后城市航拍兜底 */
-const assignBgs = (name: string, shots: Shot[], texts: string[], kws: string[][], hasOutro: boolean): BgMatch[] => {
+const assignBgs = (name: string, shots: Shot[], texts: string[], kws: string[][], hasOutro: boolean, luma?: Record<string, number>, outroBg?: EpText["outroBg"]): BgMatch[] => {
   const city = (t: string) => ({bg: [...bgCandidates(t).filter((x) => CITY.includes(x)), 'cbd' as Theme, 'skyline' as Theme], m: {by: 'fallback' as const, reason: '片头 / 收尾卡固定用城市航拍'}});
   const cands = shots.map((s, i) => {
     if (i === 0) return [city(texts[0])];
@@ -114,6 +126,19 @@ const assignBgs = (name: string, shots: Shot[], texts: string[], kws: string[][]
     return d ? [...c, {bg: [d], m: {by: 'fallback' as const, reason: `本段没有可用的场景词，用组件默认主题（${d}）`}}] : c;
   });
   const out = pickScenes(cands);
+  // 收尾卡背景（v6.0.2 t186u）：有本期实测亮度时，在已下载的航拍里挑「达到 正片成片中位 × OUTRO_LOOK.target 所需亮度倍数最接近 1」的一条，再算出倍数
+  if (hasOutro && luma) {
+    const n = out.length - 1, used: Record<string, number> = {}; out.slice(0, n).forEach((x) => { used[x.bg] = (used[x.bg] ?? 0) + 1; });
+    const body = out.slice(1, n).map((x) => luma[x.bg] != null ? estLuma(luma[x.bg], BG_TAGS[x.bg].dim) : null).filter((v): v is number => v != null).sort((a, b) => a - b);
+    const target = body.length ? body[Math.floor(body.length / 2)] : 0;
+    const need = (t: Theme) => OUTRO_LOOK.target / outroRatio(luma[t], BG_TAGS[t].dim, 1, target);
+    const pool = (Object.keys(luma) as Theme[]).filter((t) => BG_TAGS[t]?.kind === 'aerial' && t !== out[n - 1].bg && (used[t] ?? 0) < BG_MAX_USE);
+    const best = target ? pool.sort((a, b) => Math.abs(Math.log(need(a))) - Math.abs(Math.log(need(b))))[0] : undefined;
+    if (outroBg && luma[outroBg.bg] != null) out[n] = {bg: outroBg.bg, m: {by: 'fallback', reason: `收尾卡：本期指定（${outroBg.why}）`}};
+    else if (best) out[n] = {bg: best, m: {by: 'fallback', reason: `收尾卡：本期航拍里最容易调到正片亮度 ×${OUTRO_LOOK.target} 的一条（正片背景估算中位 ${target.toFixed(0)}）`}};
+    const t = out[n].bg, lift = luma[t] != null && target ? Math.min(OUTRO_LOOK.liftRange[1], Math.max(OUTRO_LOOK.liftRange[0], need(t))) : OUTRO_LOOK.lift;
+    shots[n].props = {...shots[n].props, lift: +lift.toFixed(2)};
+  }
   out.forEach((x, i) => { shots[i].bg = x.bg; shots[i].bgSrc = epBgSrc(epKey(name), x.bg); shots[i].bgMatch = x.m; });
   return out.map((x) => x.m);
 };
@@ -133,7 +158,7 @@ export type Beat = {at: number; line: number; phrase?: number};
 export type TimedScript = {intro: IntroSpec; introPlan?: Plan; lines: TimedLine[]; groups: number[][]; total: number; audio: string; props?: Record<number, Record<string, unknown>>; beats?: Record<number, Beat>;
   badges?: Record<number, {n: number; of: number; cn: string}>; sfxPeaks?: Record<string, number>} & EpText;
 /** total = 音频帧数；filmTotal = 成片帧数（音频 + 收尾卡） */
-export type TimedComposed = Composed & {subs: TimedLine[]; total: number; filmTotal: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]; sfxPeaks?: Record<string, number>; syn?: Record<string, string>; bgWhy?: string};
+export type TimedComposed = Composed & {subs: TimedLine[]; total: number; filmTotal: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]; sfxPeaks?: Record<string, number>; bgLuma?: Record<string, number>; syn?: Record<string, string>; bgWhy?: string};
 /** 片头钩子期间（0–hookEnd 帧）屏幕上出现过的字幕行号 */
 export const hookScreenLines = (lines: {from: number; to: number}[]) => lines.map((l, k) => (l.from < hookEnd() && l.to > 0 ? k : -1)).filter((k) => k >= 0);
 export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
@@ -178,11 +203,11 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
   });
   if (outro) shots.push(outroShot(outro));
   const kws = [[], ...sc.groups.slice(1).map((g) => g.flatMap((k) => sc.lines[k].kw ?? []))];
-  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...paras], kws, !!outro);
+  const bgMatch = assignBgs(name, shots, [sc.intro.hook + sc.intro.title, ...paras], kws, !!outro, sc.bgLuma, sc.outroBg);
   paras.forEach((_, i) => { log[i].bg = shots[i + 1].bg; });
   const {events, dropped} = planSfx(shots, sc.lines, sc.sfxPeaks);
   return {name, shots, log, textLines: texts, hookOn: hookScreenLines(sc.lines), planned: {hook: !!sc.hook, outro: !!sc.outro}, subs: sc.lines, total: sc.total, filmTotal: sc.total + (outro ? outroLen(outro.dur) : 0), audio: sc.audio, groups: sc.groups, intro, hook, outro, bgMatch,
-    sfx: events, sfxDropped: dropped, sfxPeaks: sc.sfxPeaks, syn: sc.syn, bgWhy: sc.bgWhy};
+    sfx: events, sfxDropped: dropped, sfxPeaks: sc.sfxPeaks, bgLuma: sc.bgLuma, outroBg: sc.outroBg, syn: sc.syn, bgWhy: sc.bgWhy};
 };
 
 /** 【示例】样片 A 文案与数字都是房产科普示例数据，不代表真实楼盘；每期换成本期文案 */

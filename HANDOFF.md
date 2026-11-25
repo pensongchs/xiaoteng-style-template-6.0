@@ -48,5 +48,6 @@
 - 分支 `v6.0.2-preview`（从 main `8d3185b` / tag `v6.0.1` 拉出）；**没有推送、没有打 tag**，main 和 v6.0.1 原样不动。老板不满意：`git checkout main` 即回到 v6.0.1，`git branch -D v6.0.2-preview` 删掉预览分支。
 - SKILL 标题仍为「小滕风格模板6.0」，frontmatter `version: 6.0.2`；`package.json` version 6.0.2。
 - 改动明细见 README「更新记录 v6.0.2」、PLAN.md 第十八节、SKILL.md 第十五节；新文件 `src/plan/script.ts`、`src/plan/outro.ts`、`src/scenes/OutroCard.tsx`、`tools/sfx_peaks.mjs`、`scripts/plan-neg.mjs`。
-- 仓库里仍然没有任何一期的台词、音频、素材、音效、峰值文件或预览。
+- 仓库里仍然没有任何一期的台词、音频、素材、音效、峰值文件、亮度文件或预览。
+- 预览后修订（老板 t186u，第二个 commit）：收尾卡亮度跟正片走（`bgLuma` / `OUTRO_LOOK`）、素材避开宗教建筑（`religiousBuildings`）、`LEXICON` 通用语义类别。每期下载素材后 fetch_bg 会自动生成 `src/plan/ep/<期名>.bg.ts`，本期计划里写 `bgLuma: BG_LUMA`（不提交）。
 

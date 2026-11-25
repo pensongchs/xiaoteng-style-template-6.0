@@ -4,6 +4,7 @@
 import {spawnSync} from 'node:child_process';
 import {EPISODES} from '../src/plan/episodes.ts';
 import {isPlaceholder, hookTier, derived, CTA_RE} from '../src/plan/script.ts';
+import {lexOf} from '../src/plan/compose.ts';
 const CASES = [
   ['hook_missing', /没有开头钩子/], ['hook_long', /要求 4–12 字/], ['hook_not_verbatim', /不是第 \d+ 句文案的原文片段/], ['hook_dup_subtitle', /首屏同屏字幕|首屏正在念/],
   ['hook_low_tier', /更高档/], ['hook_cta', /引导关注/], ['hook_not_in_plan', /必须把 hook 写进/, true],
@@ -12,6 +13,8 @@ const CASES = [
   ['bg_low_match', /背景场景匹配 0\//], ['bg_no_record', /没有背景匹配记录/],
   ['outro_missing', /没有软收尾卡/], ['outro_cta', /引导关注 \/ 互动词/], ['outro_long', /要求 4–16/], ['outro_not_derived', /不是从本期文案来的/], ['outro_bad_kind', /收尾卡类型/],
   ['tagline_cta', /口号 BRAND.tagline/],
+  ['outro_dark_lift', /收尾卡提亮 0.8 不在/], ['outro_dark_veil', /收尾卡遮罩 .* 太黑/], ['outro_dark_luma', /收尾卡亮度估算 .*要求/, true],
+  ['bg_religious', /宗教建筑元素/, true], ['bg_religious_unlabeled', /缺标注 religiousBuildings/, true], ['lexicon_sentence', /太长，像某期文案原句/],
 ];
 let bad = 0, run = 0, skip = 0;
 for (const [c, re, needEp] of CASES) {
@@ -26,7 +29,7 @@ const unit = [
   ['占位词 因素一', isPlaceholder('因素一')], ['占位词 FACTOR ONE', isPlaceholder('FACTOR ONE')], ['占位词 第二点', isPlaceholder('第二点')], ['占位词 Item 3', isPlaceholder('Item 3')],
   ['真标签 不算占位', !isPlaceholder('低层挡光')], ['长台词不算占位', !isPlaceholder('第三个最容易被忽略的是视野')],
   ['钩子档位 冲突=1', hookTier('别被建筑面积骗了') === 1], ['钩子档位 数字=2', hookTier('等梯不超 2 分钟') === 2], ['钩子档位 问句=3', hookTier('这套房还能买吗', '这套房还能买吗？') === 3], ['钩子档位 平叙=9', hookTier('今天聊聊楼层') === 9],
-  ['标签派生 命中', derived('先算价差', '二手房先算价差再出手')], ['标签派生 不命中', !derived('学区划片', '新房规则改写')], ['标签近义词', derived('房龄', '楼龄老的房子', {房龄: '楼龄'})],
+  ['标签派生 命中', derived('先算价差', '二手房先算价差再出手')], ['标签派生 不命中', !derived('学区划片', '老小区要先看物业')], ['标签近义词', derived('房龄', '楼龄老的房子', {房龄: '楼龄'})],
   ...['关注', '点赞', '收藏', '转发', '三连', '点个关注', '记得关注', '私信', '加微', 'follow me'].map((w) => [`CTA ${w}`, CTA_RE.test(w)]), ['CTA 不误伤', !CTA_RE.test('先算月供再出手')],
 ];
 for (const [n, ok] of unit) { run++; if (!ok) { bad++; console.error(`✗ ${n}`); } }

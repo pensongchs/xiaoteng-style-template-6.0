@@ -4,7 +4,7 @@ import {MG_PLANS, META, FLIP_SEQ} from '../src/plan/mg.ts';
 import {STORY, MG33R, storyFrames, shotLen} from '../src/plan/reel.ts';
 import {PE_PLANS, META_PE} from '../src/plan/pe.ts';
 import {INTROS} from '../src/plan/intro.ts';
-import {FILMS, STORY_BG, relOf, REL_TRANS} from '../src/plan/compose.ts';
+import {FILMS, STORY_BG, relOf, REL_TRANS, LEXICON} from '../src/plan/compose.ts';
 import {EPISODES} from '../src/plan/episodes.ts';
 import {SHOWS_DEMO_NUMS, shownTexts, numsIn, numsSaid} from '../src/plan/adapt.ts';
 import {DUP_MAX, LAYERS_MAX, RING_H, RING_W, BOX_W, RINGS, BOX_FITS, ringInner, dupBlocks, textLayers, textWidth, hanLen} from '../src/plan/textfit.ts';
@@ -18,7 +18,8 @@ import {BASES, ROUTES, NODES, EDGES, BRIDGE_EDGES, isEdge, SAT_POINTS, HOME_PT} 
 import {HOME as MG_HOME, SCHOOL as MG_SCHOOL, NODE as MG_NODE} from '../src/plan/mg.ts';
 import {subText, hasPunct, SUB_REVEAL, KW_RULE, kwOf, kwProblems, lineSegs} from '../src/plan/subkeys.ts';
 import {OPEN, IT} from '../src/plan/intro.ts';
-import {BG_BLUR, SCENE_MIN, SCENE_MAP} from '../src/plan/bgmap.ts';
+import {BG_BLUR, SCENE_MIN, SCENE_MAP, BG_REQUIRED_TAGS, BG_TAGS as BGT} from '../src/plan/bgmap.ts';
+import {OUTRO_LOOK, estLuma, outroRatio} from '../src/plan/outro.ts';
 import {HOOK, hookEnd, hookTier, hookCandidates, dupWith, HOOK_DUP_MAX, isPlaceholder, PLACEHOLDER_RE, LABEL, labelTokens, derived, CTA_RE, OUTRO, SIGNOFF_RE} from '../src/plan/script.ts';
 import {OUTRO_ID} from '../src/plan/outro.ts';
 import {SFX_PEAK_TOL, peakFrames, crossingFrame, kwDuckDb, SFX_SOFT_DUCK} from '../src/plan/sfx.ts';
@@ -50,6 +51,11 @@ if (process.env.PLAN_NEG) {
     outro_not_derived: () => { F.outro = {...F.outro, text: '明天去看海边别墅'}; },
     outro_bad_kind: () => { F.outro = {...F.outro, kind: 'follow'}; },
     tagline_cta: () => { BRAND.tagline = '关注我 每天一个买房知识'; },
+    outro_dark_lift: () => { const o = T.shots[T.shots.length - 1]; o.props = {...o.props, lift: .8}; },
+    outro_dark_veil: () => { OUTRO_LOOK.veil = [.42, .68]; },
+    outro_dark_luma: () => { if (E?.bgLuma) { const o = E.shots[E.shots.length - 1]; E.bgLuma = {...E.bgLuma, [o.bg]: 8}; } },
+    bg_religious: () => {}, bg_religious_unlabeled: () => {},
+    lexicon_sentence: () => { LEXICON.push({re: /首付不够的时候要先看三个关键要点/, id: 'MG38'}); },
   }[process.env.PLAN_NEG];
   if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
   NEG();
@@ -57,6 +63,12 @@ if (process.env.PLAN_NEG) {
 const SAFE = {x0: 64, x1: 1856, y0: 48, y1: 960};
 let errors = 0;
 const fail = (id, msg) => { errors++; console.error(`✗ ${id}: ${msg}`); };
+// 19c 收尾卡观感常量（v6.0.2 t186u）：遮罩不能太黑、提亮不能发白
+if (OUTRO_LOOK.veil[1] > .35 || OUTRO_LOOK.veil[0] > OUTRO_LOOK.veil[1]) fail('OUTRO_LOOK', `收尾卡遮罩 ${OUTRO_LOOK.veil.join('/')} 太黑（上限 .35）`);
+if (OUTRO_LOOK.lift < OUTRO_LOOK.liftRange[0] || OUTRO_LOOK.lift > OUTRO_LOOK.liftRange[1] || OUTRO_LOOK.liftRange[1] > 1.6 || OUTRO_LOOK.target < 1 || OUTRO_LOOK.target > 1.3) fail('OUTRO_LOOK', `收尾卡提亮 ${OUTRO_LOOK.lift} / 目标 ${OUTRO_LOOK.target}（倍数范围 ${OUTRO_LOOK.liftRange.join('–')}，上限 1.6 防发白；目标 1.0–1.3 = 不暗于正片、约 +20%）`);
+// 20 组件匹配词表通用性（v6.0.2 t186u）：LEXICON 只放语义类别触发词（每个可选项去掉正则符号后 ≤6 字），不放某期文案整句
+{ const long = LEXICON.flatMap((l) => l.re.source.split('|').map((w) => [l.id, w.replace(/\\[sdwSDW]|\[[^\]]*\]|[()?:*+.^$\\{}\d,]/g, '')])).filter(([, w]) => w.length > 6);
+  if (long.length) long.forEach(([id, w]) => fail('LEXICON', `${id} 触发词「${w}」太长，像某期文案原句，改成通用语义类别词`)); else console.log(`✓ LEXICON ${LEXICON.length} 类通用语义触发词，无整句文案`); }
 for (const p of PLANS) {
   // 1 摄像机：push ≤26 帧；drift 幅度小；段内无过冲
   for (let i = 1; i < p.cam.length; i++) {
@@ -398,19 +410,22 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     const ms = body.map(([s]) => s.bgMatch), hit = ms.filter((m) => m && m.by !== 'fallback').length;
     body.forEach(([s, i]) => { const m = s.bgMatch; if (!m) fail(name, `第 ${i} 段没有背景匹配记录`); else if (m.by === 'fallback' && !m.reason) fail(name, `第 ${i} 段背景兜底没写原因`); });
     if (hit < body.length * SCENE_MIN && !comp.bgWhy) fail(name, `背景场景匹配 ${hit}/${body.length} 段（<${SCENE_MIN * 100}%），扩充 SCENE_MAP 或在本期写 bgWhy`);
-    if (fetched) { const seg = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, 'utf8')).segments; if (!Array.isArray(seg) || seg.length !== shots.length) fail(name, `manifest 没有逐段匹配记录 segments（重跑 fetch_bg）`); else seg.forEach((x, i) => { if (x.tag !== bgs[i] || (x.match?.word ?? null) !== (shots[i].bgMatch?.word ?? null)) fail(name, `manifest 第 ${i} 段匹配记录（${x.tag}/${x.match?.word}）和计划（${bgs[i]}/${shots[i].bgMatch?.word}）不一致，重跑 fetch_bg`); }); }
+    if (fetched) { const seg = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, 'utf8')).segments; if (!Array.isArray(seg) || seg.length !== shots.length) fail(name, `manifest 没有逐段匹配记录 segments（重跑 fetch_bg）`); else seg.forEach((x, i) => { if (isOutro(shots[i]) && comp.bgLuma) return; /* 收尾卡背景按实测亮度在已下载航拍里选（19b），不和 fetch_bg 的兜底记录比 */ if (x.tag !== bgs[i] || (x.match?.word ?? null) !== (shots[i].bgMatch?.word ?? null)) fail(name, `manifest 第 ${i} 段匹配记录（${x.tag}/${x.match?.word}）和计划（${bgs[i]}/${shots[i].bgMatch?.word}）不一致，重跑 fetch_bg`); }); }
     console.log(`✓ ${name} 场景匹配 ${hit}/${body.length} 段（${(hit / Math.max(1, body.length) * 100).toFixed(0)}% ≥${SCENE_MIN * 100}%${comp.bgWhy ? '，bgWhy：' + comp.bgWhy : ''}）：` + body.map(([s, i]) => `${i}${s.bg}${s.bgMatch?.by === 'fallback' ? '(兜底)' : `(${s.bgMatch?.by}:${s.bgMatch?.word})`}`).join(' '));
   }
   if (miss.size && fetched) fail(name, `素材缺失：${[...miss].join(' ')}（重跑 tools/fetch_bg.sh）`);
   // 素材合规（老板 t168u）：manifest 每条要有人工标注；禁止非东亚人物、外国标志；航拍 ≥60%、有人物 ≤1 段
   if (fetched) {
     const src = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, 'utf8')).sources ?? {};
-    let aerial = 0, people = 0;
+    if (process.env.PLAN_NEG === 'bg_religious' && src[bgs[1]]) src[bgs[1]].religiousBuildings = true;
+    if (process.env.PLAN_NEG === 'bg_religious_unlabeled' && src[bgs[1]]) delete src[bgs[1]].religiousBuildings;
+    let aerial = 0, people = 0; const e0 = errors;
     bgs.forEach((b) => {
       const m = src[b];
       if (!m) return fail(name, `manifest 里没有 ${b} 的来源`);
       if (m.reviewed === false) fail(name, `${b}（${m.provider}#${m.id}）是 API 自动选中的，还没人工看画面标注`);
-      for (const k of ['desc', 'people', 'aerial', 'foreignSigns', 'has_rmb', 'has_national_emblem_or_flag']) if (m[k] === undefined || m[k] === null || m[k] === '') fail(name, `${b}（#${m.id}）缺标注 ${k}`);
+      for (const k of BG_REQUIRED_TAGS) if (m[k] === undefined || m[k] === null || m[k] === '') fail(name, `${b}（#${m.id}）缺标注 ${k}`);
+      if (m.religiousBuildings === true) fail(name, `${b}（#${m.id}）画面有宗教建筑元素（圆顶 / 十字架 / 尖塔），禁止使用`);
       if (m.people === true && m.eastAsian !== true) fail(name, `${b}（#${m.id}）画面有人物且不是东亚面孔（或没标注 eastAsian），禁止使用`);
       if (m.people === false && m.eastAsian != null) fail(name, `${b}（#${m.id}）标了无人物，eastAsian 应为 null`);
       if (m.foreignSigns === true) fail(name, `${b}（#${m.id}）有明显外国标志（外文招牌 / 外国车牌 / 教堂；外币不算）`);
@@ -422,7 +437,7 @@ for (const [name, shots] of [...FILMS.map((f) => [f.name, f.shots]), ['Story', S
     if (people > PEOPLE_MAX) fail(name, `有人物的段 ${people} 段，最多 ${PEOPLE_MAX} 段`);
     const old = bgs.filter((b, k) => bgs.indexOf(b) === k && src[b] && src[b].blurSigma !== BG_BLUR.sigma);
     if (old.length) console.log(`⚠ ${name} 背景 ${old.join(' ')} 是旧虚化（σ${BG_BLUR.prev} 或未记录），当前标准 σ${BG_BLUR.sigma}：出新片前重跑 bash tools/fetch_bg.sh ${dir.split('/').pop()}`);
-    console.log(`✓ ${name} 素材合规：航拍 ${aerial}/${bgs.length} 段，有人物 ${people} 段${people ? "（均东亚）" : ""}，无外国标志、无人民币、无国徽国旗，标注齐全`);
+    if (errors === e0) console.log(`✓ ${name} 素材合规：航拍 ${aerial}/${bgs.length} 段，有人物 ${people} 段${people ? "（均东亚）" : ""}，无外国标志、无人民币、无国徽国旗、无宗教建筑（圆顶 / 十字架 / 尖塔），标注齐全`);
   }
   console.log(`${miss.size && !fetched ? '⚠' : '✓'} ${name} 背景：${bgs.join(' → ')}（${Object.keys(cnt).length} 种，无相邻重复，单素材 ≤${BG_MAX_USE} 次）${miss.size && !fetched ? `；本期素材还没下载，渲染前先跑 bash tools/fetch_bg.sh ${dir.split('/').pop()}` : '；素材已下载'}`);
 }
@@ -578,6 +593,21 @@ for (const ep of EPISODES) {
     scan.push([`${nm} 收尾句`, o.text], [`${nm} 钩子`, fm.hook?.text ?? '']);
     fm.shots.forEach((s, i) => { if (i) for (const t of shownTexts(s.props ?? {})) { scan.push([`${nm} 第 ${i} 镜 MG`, t]); if (!EPISODES.includes(fm) && isPlaceholder(t)) fail(nm, `第 ${i} 镜标签「${t}」是占位词`); } });
     if (EPISODES.includes(fm)) for (const sb of fm.subs) if (CTA_RE.test(sb.text)) console.log(`⚠ ${nm} 字幕「${sb.text}」含引导词（口播原话不改，但画面上不要再强调）`);
+    // 19b 收尾卡亮度（v6.0.2 t186u）：亮度倍数在 OUTRO_LOOK.liftRange；有本期实测亮度时，估算的收尾卡成片亮度 / 正片成片中位须在 match 区间（不偏暗、不发白，目标约 +20%）
+    if (isOutro(last)) {
+      const lift = last.props?.lift ?? OUTRO_LOOK.lift, L = fm.bgLuma;
+      if (fm.outroBg && !(fm.outroBg.why ?? '').trim()) fail(nm, '收尾卡背景人工指定 outroBg 没写原因 why');
+      if (lift < OUTRO_LOOK.liftRange[0] || lift > OUTRO_LOOK.liftRange[1]) fail(nm, `收尾卡提亮 ${lift} 不在 ${OUTRO_LOOK.liftRange.join('–')}`);
+      const dir = last.bgSrc ? `public/${last.bgSrc.split('/').slice(0, -1).join('/')}` : '', mf = dir && `${dir}/manifest.json`;
+      if (L) {
+        const body = fm.shots.slice(1, -1).map((s) => L[s.bg] != null ? estLuma(L[s.bg], BGT[s.bg].dim) : null).filter((v) => v != null).sort((a, b) => a - b), med = body[Math.floor(body.length / 2)];
+        const r = L[last.bg] != null && med ? outroRatio(L[last.bg], BGT[last.bg].dim, lift, med) : null, pct = (x) => `${(x * 100).toFixed(0)}%`;
+        if (r == null) fail(nm, `收尾卡背景 ${last.bg} 没有实测亮度（重跑 tools/bg_luma.mjs）`);
+        else if (r < OUTRO_LOOK.match[0] || r > OUTRO_LOOK.match[1]) fail(nm, `收尾卡亮度估算 = 正片成片中位的 ${pct(r)}（要求 ${OUTRO_LOOK.match.map(pct).join('–')}，目标 ${pct(OUTRO_LOOK.target)}；背景 ${last.bg} 倍数 ×${lift}）`);
+        else console.log(`✓ ${nm} 收尾卡亮度：背景 ${last.bg} 亮度倍数 ×${lift}，估算 = 正片成片中位的 ${pct(r)}（要求 ${OUTRO_LOOK.match.map(pct).join('–')}，目标 ${pct(OUTRO_LOOK.target)}）`);
+        if (mf && fs.existsSync(mf)) { const src = JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {}; for (const [t, v] of Object.entries(L)) if (src[t] && src[t].luma !== v) fail(nm, `背景 ${t} 亮度：manifest ${src[t].luma} ≠ 计划 BG_LUMA ${v}（重跑 tools/bg_luma.mjs）`); }
+      } else if (EPISODES.includes(fm) && mf && fs.existsSync(mf)) fail(nm, '本期素材已下载但计划没写 bgLuma（跑 tools/bg_luma.mjs 生成 src/plan/ep/<期名>.bg.ts）');
+    }
     console.log(`✓ ${nm} 软收尾卡：${o.kind}「${o.text}」${n} 字，${shotLen(last)} 帧（${(shotLen(last) / 30).toFixed(1)}s），fade 接在署名句后，出自文案，无引导关注`);
   }
   for (const [w, t] of scan) if (CTA_RE.test(t)) fail(w, `「${t}」含引导关注 / 互动词（${t.match(CTA_RE)[0]}），违规风险`);

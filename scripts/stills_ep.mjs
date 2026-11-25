@@ -1,5 +1,5 @@
 // 口播期关键帧预览（不出整片）：每句台词 1 张（取该句 75% 处（台词说到后段，随台词点亮的元素已出现），避开转场窗口）。
-// 用法：node scripts/stills_ep.mjs <期名，如 口播_t173u>   输出 previews/关键帧预览_v3.1/<期名>/
+// 用法：node scripts/stills_ep.mjs <期名，如 口播_<任务编号>>   输出 previews/关键帧预览_v3.1/<期名>/
 import {execSync} from 'node:child_process';
 import {bundle} from '@remotion/bundler';
 import {renderStill, selectComposition} from '@remotion/renderer';

@@ -115,12 +115,15 @@ export const pickScenes = (cands: {bg: Theme[]; m: BgMatch}[][], fallback: Theme
 export const SEARCH_GUIDE = [
   '1 优先级：城市/楼盘航拍为主，占绝大多数（无人机俯拍、天际线、小区、道路车流、江河大桥、夜景）；其次是无人物空镜（样板间、计算器账单、钥匙、建筑细节）',
   '2 硬性禁止：外国人/非东亚面孔；人民币（纸币/硬币/特写）；国徽、国旗（含中国国旗）、党政标志。外币可以用。尽量避免外文招牌、外国车牌、教堂等外国标志；不要水印，不要低清',
+  '2b 避开宗教建筑元素（v6.0.2 老板 t186u）：画面里（含沙盘 / 建筑模型、远景天际线）不得有圆顶（穹顶）建筑、十字架、教堂尖塔 / 宣礼塔等宗教建筑；看过整条素材再选，选片清单标注 religiousBuildings=false（plan:check 第 12 项校验）',
   '3 尽量选亚洲/中国城市航拍：搜索词带 China / Chinese city / Shanghai / Shenzhen / Chongqing / Changsha aerial 等；有人物只允许东亚面孔，且不作主力（每期最多 1 段）',
   '4 1080p+（≥1920×1080，16:9），时长 ≥8s；同一素材每期 ≤2 次、不相邻',
-  '5 入选素材在 picks 里标注 desc 内容描述、people 是否含人物、eastAsian 人物是否东亚（无人物填 null）、aerial 是否城市航拍、foreignSigns 是否有明显外国标志（外文招牌/外国车牌/教堂，外币不算）、has_rmb 是否含人民币、has_national_emblem_or_flag 是否含国徽国旗党政标志、city 拍摄城市（不确定写 未确认）；标注要看过画面再填',
+  '5 入选素材在 picks 里标注 desc 内容描述、people 是否含人物、eastAsian 人物是否东亚（无人物填 null）、aerial 是否城市航拍、foreignSigns 是否有明显外国标志（外文招牌/外国车牌/教堂，外币不算）、has_rmb 是否含人民币、has_national_emblem_or_flag 是否含国徽国旗党政标志、religiousBuildings 是否有宗教建筑（必须 false）、city 拍摄城市（不确定写 未确认）；标注要看过画面再填',
 ];
 /** 航拍段数下限、有人物段数上限（plan:check 第 12 项） */
 export const AERIAL_MIN = .6, PEOPLE_MAX = 1;
+/** 每条入选素材必须人工标注的字段（plan:check 第 12 项逐条查；religiousBuildings 为 v6.0.2 新增，必须是 false） */
+export const BG_REQUIRED_TAGS = ['desc', 'people', 'aerial', 'foreignSigns', 'has_rmb', 'has_national_emblem_or_flag', 'religiousBuildings'] as const;
 /** 背景虚化（v6.0.1，老板 2026-11-25：背景太糊，稍微降一点）：tools/fetch_bg.mjs 预处理 gblur σ = BG_BLUR.sigma。
  *  旧值 σ10 → 新值 σ7（降 30%）。压暗 / 调色（eq brightness -0.03 · saturation 0.82 · contrast 0.96）和各标签 dim 不变，色板不变。
  *  manifest 每条记 blurSigma；plan:check 第 12 项发现旧素材（没记或 ≠ 当前值）会提示重跑 fetch_bg。 */

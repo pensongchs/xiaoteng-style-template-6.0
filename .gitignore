@@ -12,3 +12,5 @@ __pycache__/
 public/audio/
 public/sfx/ep/*
 !public/sfx/ep/.gitkeep
+src/plan/ep/*.sfx.ts
+src/plan/ep/*.bg.ts

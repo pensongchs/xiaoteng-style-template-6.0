@@ -23,13 +23,14 @@ const TONE_BG: Record<Exclude<Bg, 'sat'>, string> = {
   interior: 'radial-gradient(ellipse 90% 80% at 50% 35%, #3A3026 0%, #0F1218 75%)', dusk: 'radial-gradient(ellipse 90% 80% at 50% 30%, #3A2E2C 0%, #0D121C 75%)',
   void: 'radial-gradient(ellipse 90% 80% at 50% 40%, #141C2A 0%, #080C14 75%)',
 };
-const VideoBg: React.FC<{src: string; dim: number; clock?: number}> = ({src, dim, clock}) => <>
-  {clock === undefined ? <Loop durationInFrames={330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Loop>
-    : <Freeze frame={clock % 330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Freeze>}
+/** lift：背景提亮倍数（只给收尾卡用，v6.0.2：收尾卡亮度要和正片一致，见 OUTRO_LOOK） */
+const VideoBg: React.FC<{src: string; dim: number; clock?: number; lift?: number}> = ({src, dim, clock, lift = 1}) => <>
+  <AbsoluteFill style={lift !== 1 ? {filter: `brightness(${lift})`} : undefined}>{clock === undefined ? <Loop durationInFrames={330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Loop>
+    : <Freeze frame={clock % 330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Freeze>}</AbsoluteFill>
   <AbsoluteFill style={{background: `rgba(6,10,17,${dim})`}} />
 </>;
 /** 一台摄像机：只变换世界层；背景视差由摄像机值推导。 */
-export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: React.ReactNode; hud?: React.ReactNode; bgDim?: number}> = ({plan, bg, threeD, children, hud, bgDim = 0}) => {
+export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: React.ReactNode; hud?: React.ReactNode; bgDim?: number; bgLift?: number}> = ({plan, bg, threeD, children, hud, bgDim = 0, bgLift = 1}) => {
   useFonts();
   const c = useCam(plan);
   const ps = Math.min(c.s, 2.5);
@@ -37,7 +38,7 @@ export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: Re
   const ov = useContext(BgOverride), vb = bg === 'sat' ? undefined : ov;
   const rot = threeD ? ` rotateX(${c.rx}deg) rotateY(${c.ry}deg)` : '';
   return <AbsoluteFill style={{background: C.bg, overflow: 'hidden'}}>
-    <AbsoluteFill style={{transform: bgT}}>{vb ? <VideoBg src={vb.src} dim={vb.dim} clock={vb.clock} /> : bg !== 'sat' ? <AbsoluteFill style={{background: TONE_BG[bg]}} /> : <Img src={staticFile('art/satellite.jpg')} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)'}} />}</AbsoluteFill>
+    <AbsoluteFill style={{transform: bgT}}>{vb ? <VideoBg src={vb.src} dim={vb.dim} clock={vb.clock} lift={bgLift} /> : bg !== 'sat' ? <AbsoluteFill style={{background: TONE_BG[bg]}} /> : <Img src={staticFile('art/satellite.jpg')} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)'}} />}</AbsoluteFill>
     <AbsoluteFill style={{background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(8,13,22,${.03 + bgDim * .8}) 0%, rgba(5,9,16,${.46 + bgDim * .3}) 100%)`}} />
     <AbsoluteFill style={{perspective: 2200, perspectiveOrigin: '50% 50%'}}>
       <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, transformOrigin: '0 0',

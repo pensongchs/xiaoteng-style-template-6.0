@@ -3,18 +3,19 @@ import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {Stage} from '../lib/Stage';
 import {En, Metal} from '../lib/ui';
 import {prog, track} from '../lib/motion';
-import {mkOutro, OT} from '../plan/outro';
+import {mkOutro, OT, OUTRO_LOOK} from '../plan/outro';
 import {OUTRO_EN, type OutroKind} from '../plan/script';
 import {hanLen} from '../plan/textfit';
 import {C} from '../theme';
 
 /** v6.0.2 软收尾卡：小号英文 kicker + 金属大字一句（预告/悬念/回顾，文字来自本期文案）+ 金线，压暗渐变，落定后只慢推。没有任何引导关注的元素。 */
-export const OutroCard: React.FC<{kind?: OutroKind; text?: string; dur?: number}> = ({kind = 'recap', text = '先算月供再出手', dur}) => {
+export const OutroCard: React.FC<{kind?: OutroKind; text?: string; dur?: number; lift?: number}> = ({kind = 'recap', text = '先算月供再出手', dur, lift = OUTRO_LOOK.lift}) => {
   const f = useCurrentFrame(), plan = mkOutro(dur);
   const k = track(f, plan.opacity.kick), t = track(f, plan.opacity.text), rule = prog(f, OT.ruleAt, OT.ruleLen, 'push');
   const size = Math.min(OT.size, Math.floor(1500 / Math.max(1, hanLen(text) + ((text.match(/[\x00-\x7F]/g) ?? []).length * .55))));
-  return <Stage plan={plan} bg="night" hud={<>
-    <AbsoluteFill style={{background: 'radial-gradient(ellipse 80% 60% at 50% 50%, rgba(6,10,18,.42), rgba(6,10,18,.68) 75%)'}} />
+  const [v0, v1] = OUTRO_LOOK.veil;
+  return <Stage plan={plan} bg="night" bgLift={lift} hud={<>
+    <AbsoluteFill style={{background: `radial-gradient(ellipse 80% 60% at 50% 50%, rgba(6,10,18,${v0}), rgba(6,10,18,${v1}) 78%)`}} />
     <AbsoluteFill style={{display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 26}}>
       <div style={{opacity: k, display: 'flex', alignItems: 'center', gap: 14}}>
         <div style={{width: 6, height: 6, borderRadius: 3, background: C.gold, boxShadow: `0 0 10px ${C.gold}`}} />
