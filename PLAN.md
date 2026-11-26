@@ -553,3 +553,12 @@
 4. **反例**：新增 glint_late / glint_never / glint_src_missing / glint_unknown / art_has_text / art_unregistered 共 6 条。
 5. **动态小样**（t173u，只渲染片段，不出整片）：`动效独立测试/previews/6.0.3预览/v2_动态小样_推入拉出+重点卡扫光+清晰航拍_8s.mp4`（H.264 20Mbps + AAC 320k，人声 + 音效）：755–844 帧 文字卡→照片卡 push.pull ＋ 1150–1214 帧 价差卡翻面进入重点态扫光（新户型图）＋ 478–562 帧 清晰航拍虚→实→虚。
 
+### 19.2 v6.0.3-preview 第三轮（老板 t191u：「本身是一段视频或者图片……缩小变成了一个文本框，文本框里面写的是地铁两个字」）
+
+1. **新组件 MG43-MediaToCard（画面缩成关键词卡）+ 规则 26**（`src/plan/kwcard.ts`、`src/mg/media.tsx`）：全屏视频 / 图片边播边缩成玻璃卡里的缩略图，关键词整词出现；可反向 expand。时间、版式、缓动、检查器都在 kwcard.ts，组件 / 编排器 / plan:check 共用。
+2. **编排**：每期 `kwCards: {镜号: {word, src, dir?}}`，`composeTimed` 按逐字帧把落定帧对到关键词念完 + 16 帧，算出 `land` 和音效 `cueAt`；运镜类型按 photo 选（`camfx.ts` 的 `MEDIA_COMPS`）。
+3. **素材**：`tools/fetch_kwcard.mjs` 每期现下现处理，`kwcards.json` 记来源和审核标记（textFree 等）；plan:check 26 逐条核对。
+4. **音效**：收缩中点 whoosh_gather、落定 pop（`COMP_SFX` 的 cue；expand 用 `cueCats` 换成 whoosh_expand），沿用本期已下载的 CC0 音效文件。
+5. **反例**：新增 kwc_ease / kwc_subzone / kwc_src_split / kw_long / kw_not_in_line / kw_flag / kw_textfree / kw_dir / kw_extra / kw_late / kw_sfx / kw_unlisted 共 12 条 + 纯函数 4 条。
+6. **t173u 演示**：第 9 镜（第 21 句「一线和强二线核心板块经过几年密集换手」）换成关键词卡「核心板块」，素材 Pexels 照片 20828139（深圳核心区远景，无文字），落定 f1824；小样 `v3_关键词卡_画面缩成核心板块_5s.mp4`（f1745–1905）。
+

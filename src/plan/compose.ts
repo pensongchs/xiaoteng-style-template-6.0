@@ -12,6 +12,7 @@
 import type {Plan, Rect} from '../lib/motion.ts';
 import {PLANS} from './plans.ts';
 import {MG_PLANS, FLOOR, floorY, META} from './mg.ts';
+import {KWCARD, KWCARD_ID, kindOf, kwCues, kwEndFrame, type KwSpec} from './kwcard.ts';
 import {PE_PLANS, META_PE} from './pe.ts';
 import {compType, pickMoves, pickShotMove, type MoveId, type ShotMoveId} from './camfx.ts';
 import {planClear, CLEAR, type ClearWin, type Pin} from './clear.ts';
@@ -75,7 +76,8 @@ export const anchorOf = (p: Plan): Rect => ANCHOR[p.id] ?? p.focus[p.focus.lengt
 /** v6.0.2：hook = 首屏钩子（从文案摘的原文，≤12 字，见 script.ts）；outro = 署名后的软收尾卡（预告/悬念/回顾，不引导关注）；
  *  bgLuma = 本期背景素材实测亮度（tools/bg_luma.mjs 生成），收尾卡据此挑背景、算提亮；
  *  syn = 本期 MG 标签同义词（标签 → 文案原词），bgWhy = 场景匹配率不到 SCENE_MIN 时的说明 */
-export type EpText = {/** v6.0.3：手动指定过渡预设（镜号 → 预设），不写就按规则自动选 */ moves?: Record<number, MoveId>;
+export type EpText = {/** v6.0.3 规则 26：关键词卡（镜号 → 词 / 素材 / 方向），这一镜换成 MG43-MediaToCard，见 kwcard.ts */ kwCards?: Record<number, KwSpec>;
+  /** v6.0.3：手动指定过渡预设（镜号 → 预设），不写就按规则自动选 */ moves?: Record<number, MoveId>;
   /** v6.0.3：清晰航拍窗覆盖（镜号 → 窗口 / 定位点；看过素材后把定位点放到具体楼群上）；false = 本期不加（plan:check 21 会报数量不够） */ clear?: Record<number, {at?: number; len?: number; pins?: (Partial<Pin> & {x: number; y: number})[]}> | false;
   /** v6.0.3：本期看过清晰版、可做清晰窗的素材（tools/bg_luma.mjs 生成 CLEAR_OK） */ clearOk?: string[];
   bgLuma?: Record<string, number>; /** 收尾卡背景人工指定（自动挑的那条看过画面不合适时用，必须写原因；亮度仍按 19b 校验，提亮自动算） */ outroBg?: {bg: Theme; why: string}; hook?: {text: string; line: number; why?: string}; outro?: Outro & {dur?: number}; syn?: Record<string, string>; bgWhy?: string};
@@ -204,6 +206,7 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
       const hit = LEXICON.find((l) => l.re.test(para) && !used.has(l.id));
       if (!hit) throw new Error(`「${para}」没匹配到组件`);
       used.add(hit.id); plan = byId[hit.id];
+      if (sc.kwCards?.[i + 1]) plan = byId[KWCARD_ID];  // 规则 26：这一镜换成关键词卡（照常占用词典命中，后面各镜的选择不变）
     }
     const own = sc.props?.[i + 1]; if (own) props = {...props, ...own};
     let trim = rel === 'summary' ? 10 : TRIM[plan.id] ?? 12; const a = prev.anchor as Rect;
@@ -216,6 +219,12 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
       const toComp = (abs: number) => { const lf = abs - st[i + 1]; return (hold && lf >= hold.at ? Math.max(hold.at, lf - hold.len) : lf) + trim; };
       const {cues, ...rest} = props as {cues: (number | [number, number])[]};
       props = {...rest, cueAt: cues.map((c) => { const [k, ph] = Array.isArray(c) ? c : [c, 0]; const l = sc.lines[k]; return Math.round(toComp(l.from + (l.starts?.[ph] ?? 0))); })};
+    }
+    const kc = sc.kwCards?.[i + 1];
+    if (kc) {  // 落定帧 = 关键词念完 + lag，换算成组件帧；cueAt = 音效动作帧
+      const dir = kc.dir ?? 'collapse', g = sc.groups[i + 1], ends = g.map((k) => kwEndFrame(sc.lines[k], kc.word)).filter((v): v is number => v != null);
+      const landEp = (ends[0] ?? sc.lines[g[0]].from + 60) + (kc.lag ?? KWCARD.lag), land = Math.round(landEp - st[i + 1] + trim);
+      props = {word: kc.word, src: kc.src, kind: kindOf(kc.src), dir, land, cueAt: kwCues(land, dir), ...(dir === 'expand' ? {cueCats: KWCARD.sfx.expand} : {})};
     }
     const badge = sc.badges?.[i + 1];
     shots.push({plan, trim, comp, props, dur: en[i + 1] - st[i + 1], inTrans: {kind, len, at}, ...(hold ? {hold} : {}), ...(badge ? {badge} : {})});

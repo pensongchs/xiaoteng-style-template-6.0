@@ -135,6 +135,7 @@ description: 小滕风格模板6.0：房产科普 16:9 动效视频（Remotion�
 16. 清晰航拍穿插段不得用没看过清晰版的素材（`clearReviewed`），清晰画面里同样不得有外国人、人民币、国徽国旗、宗教建筑；不得放在开头 10s 内、转场 / 重 MG 动作帧上、地图镜、结论卡或收尾卡上（第十六节）。
 17. 光效不得新增颜色（只用金 / 冰蓝 / 白，`GLOW_COLORS`）、不得超过强度上限（`GLOW.maxAlpha` .50，t190u 加一档）、不得进字幕区（y > 940）、不得在光效组件里写颜色字面量（第十六节）。
 18. 重点卡（gold 重点态）不得不传扫光触发帧 glint；图片素材不得自带数字或文字（第十六节 4、5）。
+19. 关键词卡（MG43）不得写死某一期的词或素材；词不得超过 6 字、不得不是本镜台词原词、卡里不得另加解释文字；素材不得带任何文字 / 外国人 / 人民币 / 国徽国旗 / 宗教建筑（第十六节 6）。
 
 ## 十一、MG 按文案适配与组合（t174u，plan:check 8b / 8c）
 
@@ -312,4 +313,14 @@ description: 小滕风格模板6.0：房产科普 16:9 动效视频（Remotion�
 - 画面上需要的数字和文字一律由组件按本期文案排字，不能靠图片自带。
 - v6.0.3 处理：户型图 `floorplan.png` 换成 `tools/gen_floorplan.py` 代码生成的黑金蓝线稿（无房间名、无尺寸数字、指北针不写字母）；`mortgage.jpg` 的计算器按键数字、`hidden_costs.jpg` 的票据字迹和钞票样纹样做了景深虚化。
 
-反例：`npm run plan:neg` 新增 21 / 22 / 23 / 24 / 25 共 27 条（clear_* 9 条需要口播期；move_* / shotmove_* / photo_list / glow_* / glint_* / art_* 18 条模板里也跑）。
+### 6. 画面缩成关键词卡（t191u，`src/plan/kwcard.ts`、`src/mg/media.tsx` = MG43-MediaToCard，plan:check 26）
+
+- 效果：讲到一样具体的东西时，先给一段全屏视频 / 图片，画面**边播边缩小**，圆角、玻璃卡底和金色描边随收缩渐显，最后收成卡片左侧的缩略图（视频继续播、图片继续缓推），右侧关键词**整词一次出现**（香槟金渐变字，不逐字）。`dir: 'expand'` 是反向：关键词卡里的缩略图放大成全屏画面（关键词先淡出）。默认 collapse。
+- 写法（每期计划里写，模板不内置任何词和素材）：`kwCards: {镜号: {word: '本镜台词原词', src: 'video/ep/<期名>/kw_<tag>.mp4|jpg', dir?: 'collapse' | 'expand', lag?: 帧}}`。这一镜照常按词典选组件，然后换成 MG43（后面各镜的选择不变）。
+- 素材每期现找：在 `work/ep/<期名>/kwcard_plan.json` 的 picks 里填 Pexels id、type（video / photo）、可选 crop，以及看过**全分辨率原片**后的审核标记 `textFree: true`、`people`、`eastAsian`、`foreignSigns`、`has_rmb`、`has_national_emblem_or_flag`、`religiousBuildings`，再跑 `node --no-warnings tools/fetch_kwcard.mjs <期名>`（视频 8s 1080p 不虚化 / 图片 2880×1620），同目录写 `kwcards.json`。
+- 时间：落定帧 = 关键词在台词里念完的那一帧 + lag（默认 16 帧，允许 0–36）；收缩 26 帧，进度用统一缓动 `SMOOTH`（与运镜同一条 easeInOutCubic），宽高按对数插值（缩放速度两端为 0、中间最快）。收缩前全屏画面至少 30 帧，落定后卡片至少停 36 帧。
+- 版式：卡片宽随字数、水平居中、顶边 y=330，底边必须在字幕区（y 940）之上；卡里只有缩略图 + 关键词 + 一条金色分隔线，不加副标题 / 解释 / 数字。字幕里本来就有这个词可以用，但不再加别的说明文字。
+- 音效：收缩中点（最快的那一帧）一记 whoosh_gather，落定帧一记 pop（峰值对齐 ±2 帧，电平按人声段落压在人声下）；expand 只在放大中点给 whoosh_expand（`props.cueCats` 覆盖）。
+- 检查（plan:check 26）：统一缓动、尺寸每帧变化不跳、起步速度为 0、卡片不压字幕区、组件源码不把词拆成单字；每期每张卡：词 ≤6 字且是本镜台词原词、不是占位 / 引导词，`dir` 合法，素材存在且在 `kwcards.json` 登记、审核标记全过，落定帧在关键词念完后 0–36 帧且前后时长够，收缩 / 落定音效对齐且不盖人声，props 里没有多余文字参数。
+
+反例：`npm run plan:neg` 新增 21 / 22 / 23 / 24 / 25 / 26 共 39 条（clear_* 9 条、kw_* 9 条需要口播期；move_* / shotmove_* / photo_list / glow_* / glint_* / art_* / kwc_* 21 条模板里也跑），另有关键词卡纯函数 4 条。

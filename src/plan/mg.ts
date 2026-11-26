@@ -1,4 +1,4 @@
-/** 新增 31 个 MG 组件的分镜数据（与 plans.ts 同规则：摄像机目的、透明度、焦点安全区、字幕单行）。 */
+/** 新增 32 个 MG 组件的分镜数据（与 plans.ts 同规则：摄像机目的、透明度、焦点安全区、字幕单行）。 */
 import type {CamKey, Key, Plan, Rect} from '../lib/motion.ts';
 const inn = (f: number, d = 14, to = 1): Key[] => [{f, v: 0}, {f: f + d, v: to, e: 'soft'}];
 /** 入场轻推 + 全程单向呼吸（画面永不完全静止） */
@@ -146,7 +146,11 @@ export const MG41 = mk('MG41-FloorSection', 135,
 export const MG42 = mk('MG42-VsSplit', 135, [{f: 0, x: 940, y: 540, s: 1}, {f: 135, x: 980, s: 1.02, e: 'drift'}], [{from: 0, to: 135, rect: R(180, 200, 1560, 640), name: '左右对比'}],
   [{from: 0, to: 135, text: '新房和二手，三项对比'}]);
 
-export const MG_PLANS = [MG12, MG13, MG14, MG15, MG16, MG17, MG18, MG19, MG20, MG21, MG22, MG23, MG24, MG25, MG26, MG27, MG28, MG29, MG30, MG31, MG32, MG33, MG34, MG35, MG36, MG37, MG38, MG39, MG40, MG41, MG42];
+/** v6.0.3 规则 26：画面缩成关键词卡（时间 / 版式见 kwcard.ts；land 由编排器按台词换算，这里是组件预览用的默认值） */
+export const MG43 = mk('MG43-MediaToCard', 200, [{f: 0, x: 960, y: 540, s: 1}, {f: 200, s: 1.02, e: 'drift'}],
+  [{from: 0, to: 44, rect: R(120, 90, 1680, 800), name: '全屏画面'}, {from: 44, to: 200, rect: R(520, 330, 880, 300), name: '关键词卡'}],
+  [{from: 0, to: 80, text: '讲到一样具体的东西，先给画面', kw: ['先给画面']}, {from: 80, to: 200, text: '画面收成一张卡，只留这个词', kw: ['这个词']}]);
+export const MG_PLANS = [MG12, MG13, MG14, MG15, MG16, MG17, MG18, MG19, MG20, MG21, MG22, MG23, MG24, MG25, MG26, MG27, MG28, MG29, MG30, MG31, MG32, MG33, MG34, MG35, MG36, MG37, MG38, MG39, MG40, MG41, MG42, MG43];
 
 export const META: Meta[] = [
   {id: 'S1-ThreeFactors', no: 1, name: 'FactorTrio', cn: '三因素竖卡阵', cat: '卡片', use: '并列 3 个因素，依次高亮，第 3 张翻转揭晓'},
@@ -191,5 +195,6 @@ export const META: Meta[] = [
   {id: 'MG40-DecisionTree', no: 40, name: 'DecisionTree', cn: '决策树', cat: '结构', use: '条件判断一路走到结论'},
   {id: 'MG41-FloorSection', no: 41, name: 'FloorSection', cn: '楼层剖面', cat: '结构', use: '高中低区对比，锁定楼层'},
   {id: 'MG42-VsSplit', no: 42, name: 'VsSplit', cn: '左右 VS', cat: '结构', use: '两类房子三项对比'},
+  {id: 'MG43-MediaToCard', no: 43, name: 'MediaToCard', cn: '画面缩成关键词卡', cat: '转场', use: '讲到具体事物：全屏视频 / 图片边播边缩成写着关键词的卡片（可反向）'},
 ];
 export const CATS: Cat[] = ['卡片', '数据', '地图', '文字', '转场', '结构'];

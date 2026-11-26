@@ -41,6 +41,8 @@ export const COMP_SFX: Record<string, Act[]> = {
   'S8-Timeline3D': S8_LIT.map((f, i) => ({at: f, cat: 'pop' as SfxCat, what: `第 ${i + 1} 站点亮`})),
   'MG31-HighlightStrike': [{at: 26, cat: 'strike', what: '划掉'}, {at: 58, cat: 'shimmer', what: '划重点'}],
   'MG42-VsSplit': [{at: 8, cat: 'pop', what: '左右卡入场'}],
+  // v6.0.3 规则 26：cueAt 由编排器按落定帧给（kwcard.ts kwCues）；expand 只有一个 cue，类别由 props.cueCats 覆盖成 whoosh_expand
+  'MG43-MediaToCard': [{cue: 0, cat: 'whoosh_gather', what: '画面收缩'}, {cue: 1, cat: 'pop', what: '关键词卡落定'}],
   'MG15-FoldOpen': [{at: FOLD.at, cat: 'flip', what: '折页翻开'}],
   'S5-FlipCompare': [{at: S5_FLIP.from, cat: 'flip', what: '翻到实际'}],
   'MG40-DecisionTree': [{at: 4, cat: 'pop', what: '根节点'}, {at: 100, cat: 'shimmer', what: '结论节点'}],
@@ -87,11 +89,11 @@ export const planSfx = (shots: Shot[], lines: Line[], peaks?: Record<string, num
     const end = st[i] + (s.dur ?? 0);
     if (i && s.inTrans!.kind !== 'fade') push({cat: TRANS_SFX[s.inTrans!.kind], shot: i, src: 'trans', what: `转场 ${s.inTrans!.kind}`, anchor: crossingFrame(st[i], s.inTrans!.len), min: Math.max(0, st[i - 1])});  // 收尾淡入（fade）不配 whoosh
     if (s.badge && (!shots[i - 1]?.badge || shots[i - 1].badge!.n !== s.badge.n)) { const f = st[i] + (s.inTrans?.len ?? 0); push({cat: 'ding', shot: i, src: 'badge', what: `编号 ${s.badge.n}/${s.badge.of}`, anchor: f, min: st[i]}); }
-    const id = i ? (s.comp ?? s.plan.id) : introCompId, cueAt = (s.props?.cueAt as number[] | undefined) ?? [];
+    const id = i ? (s.comp ?? s.plan.id) : introCompId, cueAt = (s.props?.cueAt as number[] | undefined) ?? [], cueCats = (s.props?.cueCats as SfxCat[] | undefined) ?? [];
     for (const a of COMP_SFX[id] ?? []) {
       const cf = a.cue != null ? cueAt[a.cue] : a.at; if (cf == null) continue;
       const f = absOf(st[i], s, cf); if (f == null || f < st[i] + (i ? s.inTrans!.len / 2 : 0) || f >= end - 4) continue;
-      push({cat: a.cat, shot: i, src: a.cue != null ? 'cue' : 'action', what: a.what, anchor: Math.round(f), min: st[i]});
+      push({cat: (a.cue != null ? cueCats[a.cue] : undefined) ?? a.cat, shot: i, src: a.cue != null ? 'cue' : 'action', what: a.what, anchor: Math.round(f), min: st[i]});
     }
   });
   raw.sort((a, b) => a.frame - b.frame || SFX_CATS[b.cat].pri - SFX_CATS[a.cat].pri);

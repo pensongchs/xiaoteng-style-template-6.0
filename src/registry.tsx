@@ -17,6 +17,7 @@ import * as M from './mg/maps';
 import * as T from './mg/text';
 import * as X from './mg/trans';
 import * as Z from './mg/struct';
+import {MgMediaToCard} from './mg/media';
 import * as PM from './pe/money';
 import * as PP from './pe/place';
 import * as PU from './pe/unit';
@@ -39,7 +40,7 @@ export const COMP: Record<string, React.FC> = {
   'MG29-SchoolZone': M.MgSchoolZone, 'MG30-RouteCompare': M.MgRouteCompare,
   'MG31-HighlightStrike': T.MgHighlightStrike, 'MG32-TagPop': T.MgTagPop, 'MG33-QuoteCard': T.MgQuoteCard as React.FC,
   'MG34-LightSweep': X.MgLightSweep, 'MG35-MaskWipe': X.MgMaskWipe, 'MG36-IrisReveal': X.MgIrisReveal, 'MG37-SplitSlide': X.MgSplitSlide,
-  'MG38-Checklist': Z.MgChecklist, 'MG39-ProsConsScale': Z.MgProsConsScale, 'MG40-DecisionTree': Z.MgDecisionTree, 'MG41-FloorSection': Z.MgFloorSection, 'MG42-VsSplit': Z.MgVsSplit,
+  'MG38-Checklist': Z.MgChecklist, 'MG39-ProsConsScale': Z.MgProsConsScale, 'MG40-DecisionTree': Z.MgDecisionTree, 'MG41-FloorSection': Z.MgFloorSection, 'MG42-VsSplit': Z.MgVsSplit, 'MG43-MediaToCard': MgMediaToCard as React.FC,
   [MG33R.id]: Verdict,
   'PE01-DownPayment': PM.PeDownPayment, 'PE02-LoanInterest': PM.PeLoanInterest, 'PE03-MonthlyCalendar': PM.PeMonthlyCalendar, 'PE04-RateDial': PM.PeRateDial,
   'PE05-TransitHub': PP.PeTransitHub, 'PE06-UsableArea': PU.PeUsableArea, 'PE07-SchoolLink': PP.PeSchoolLink, 'PE08-PropertyMgmt': PU.PePropertyMgmt,

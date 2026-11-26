@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {EPISODES} from '../src/plan/episodes.ts';
 import {isPlaceholder, hookTier, derived, CTA_RE} from '../src/plan/script.ts';
 import {lexOf} from '../src/plan/compose.ts';
+import {kwEndFrame, kwCheck} from '../src/plan/kwcard.ts';
 const CASES = [
   ['hook_missing', /没有开头钩子/], ['hook_long', /要求 4–12 字/], ['hook_not_verbatim', /不是第 \d+ 句文案的原文片段/], ['hook_dup_subtitle', /首屏同屏字幕|首屏正在念/],
   ['hook_low_tier', /更高档/], ['hook_cta', /引导关注/], ['hook_not_in_plan', /必须把 hook 写进/, true],
@@ -27,6 +28,11 @@ const CASES = [
   // v6.0.3 t190u 规则 24 重点卡扫光触发 / 25 图片素材无文字
   ['glint_late', /扫光触发帧 500 → \d+ 放不进可见窗口/], ['glint_never', /算不出进入重点态的帧/], ['glint_src_missing', /S5FlipCompare.tsx:\d+ <Glass> 有重点态 gold 但没传扫光触发帧/], ['glint_unknown', /没登记的 GLINT\['MG99-Fake'\]/],
   ['art_has_text', /floorplan.png 自带数字或文字/], ['art_unregistered', /mortgage.jpg 没登记/],
+  // v6.0.3 t191u 规则 26 画面缩成关键词卡
+  ['kwc_ease', /关键词卡缓动 linear ≠ 统一缓动/], ['kwc_subzone', /压到字幕区/], ['kwc_src_split', /拆成单字逐个出现/],
+  ['kw_long', /8 字，超过 6 字/, true], ['kw_not_in_line', /「学区划片」不在这一镜台词里/, true], ['kw_flag', /religiousBuildings 应为 false/, true], ['kw_textfree', /textFree 应为 true/, true],
+  ['kw_dir', /dir=zoom 不是 collapse/, true], ['kw_extra', /不得另加文字 \/ 参数：sub/, true], ['kw_late', /落定帧比关键词念完晚 \d+ 帧/, true], ['kw_sfx', /落定帧 \d+ 没有对齐的音效/, true],
+  ['kw_unlisted', /没在同目录 kwcards.json 里登记/, true],
 ];
 let bad = 0, run = 0, skip = 0;
 for (const [c, re, needEp] of CASES) {

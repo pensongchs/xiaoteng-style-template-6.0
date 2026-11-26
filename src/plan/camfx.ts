@@ -92,6 +92,8 @@ export const layerCss = (l: Layer) => {
 export type CompType = 'text' | 'photo' | 'map' | 'data' | 'space' | 'quote' | 'intro' | 'outro';
 /** 带图片卡的组件（tools/photo_scan.mjs 扫源码：组件或其子组件里有宽 ≥160 的 <Pic> / <Photo>；plan:check 22 核对这份名单和扫描结果一致） */
 export const PHOTO_COMPS = ['MG12-FlipSequence', 'MG13-CardStack', 'MG14-Drawer', 'MG15-FoldOpen', 'MG16-CardSplit', 'MG17-ImageNumber', 'MG19-RingGauge', 'MG20-MortgageCalc', 'MG21-PriceTrend', 'MG22-TaxBreakdown', 'MG23-DonutSplit', 'MG32-TagPop', 'MG34-LightSweep', 'MG35-MaskWipe', 'MG36-IrisReveal', 'MG37-SplitSlide', 'MG41-FloorSection', 'MG42-VsSplit', 'PE01-DownPayment', 'PE06-UsableArea', 'PE07-SchoolLink', 'PE08-PropertyMgmt', 'PE10-SunWind', 'PE12-ViewScape', 'PE16-FlowPath', 'PE20-UnitVsTotal', 'S1-ThreeFactors', 'S4-DataCard', 'S6b-CardToGrid', 'S7-Carousel', 'S8-Timeline3D', 'S9-DrillDown'];
+/** 全屏视频 / 图片类（规则 26 关键词卡：画面本身就是图片卡，按 photo 选运镜） */
+export const MEDIA_COMPS = ['MG43-MediaToCard'];
 export const SPACE_COMPS = ['S8-Timeline3D', 'MG41-FloorSection', 'PE09-BuildingSpacing'];
 export const compType = (id: string, cat?: string): CompType => {
   if (/^INTRO/.test(id)) return 'intro';
@@ -99,7 +101,7 @@ export const compType = (id: string, cat?: string): CompType => {
   if (/^MG33|结论$/.test(id)) return 'quote';
   if (SPACE_COMPS.includes(id)) return 'space';
   if (cat === '地图' || /^MG2[5-9]-|^MG30-|^S2-|^PE05|^PE11|^PE23/.test(id)) return 'map';
-  if (PHOTO_COMPS.includes(id)) return 'photo';
+  if (PHOTO_COMPS.includes(id) || MEDIA_COMPS.includes(id)) return 'photo';
   if (cat === '数据' || /^PE0[1-4]|^PE2[02]|^MG1[69]|^MG2[0-3]/.test(id)) return 'data';
   return 'text';
 };

@@ -34,6 +34,7 @@ import {C} from '../src/theme.ts';
 import {scanPhotoComps} from '../tools/photo_scan.mjs';
 import {GOLD_FN, GLINT, GLINT_RULE, glintWindow, glintCheck, glintEpFrames} from '../src/plan/glint.ts';
 import {ART, IMG_EXT} from '../src/plan/art.ts';
+import {KWCARD, KWCARD_ID, KW_DIRS, cardBox, mediaBox, kwK, kwEndFrame, kwCheck, kwCues} from '../src/plan/kwcard.ts';
 const isOutro = (s) => s.plan.id === OUTRO_ID;
 // 反例注入（只给 scripts/plan-neg.mjs 用）：PLAN_NEG=<用例> 时先把一处数据改坏，再跑全部检查，必须报出对应错误
 if (process.env.PLAN_NEG) {
@@ -91,6 +92,9 @@ if (process.env.PLAN_NEG) {
     glint_src_missing: () => {}, glint_unknown: () => {},
     art_has_text: () => { ART['floorplan.png'] = {...ART['floorplan.png'], hasText: true}; },
     art_unregistered: () => { delete ART['mortgage.jpg']; },
+    // v6.0.3 t191u 规则 26 关键词卡（kw_* 需要口播期里挂了 kwCards；kwc_ease / kwc_subzone / kwc_src_split 模板里也能跑）
+    kwc_ease: () => { KWCARD.ease = 'linear'; }, kwc_subzone: () => { KWCARD.top = 700; }, kwc_src_split: () => {},
+    kw_long: () => {}, kw_not_in_line: () => {}, kw_flag: () => {}, kw_textfree: () => {}, kw_dir: () => {}, kw_extra: () => {}, kw_late: () => {}, kw_sfx: () => {}, kw_unlisted: () => {},
   }[process.env.PLAN_NEG];
   if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
   NEG();
@@ -786,6 +790,48 @@ for (const ep of EPISODES) {
   for (const ep of EPISODES) { const mf = `public/video/ep/${epKey(ep.name)}/manifest.json`; if (!fs.existsSync(mf)) continue;
     for (const [t, v] of Object.entries(JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {})) if (IMG_EXT.test(v.out ?? v.file ?? '')) { nDl++; if (v.hasText !== false) fail(ep.name, `下载的图片素材 ${t} 没标 hasText: false（图片不得自带数字或文字）`); } }
   console.log(`✓ 图片素材：public/art + public 内置 ${files.length} 张都登记且 hasText: false，组件引用 ${used.size} 张都已登记${nDl ? `，本期下载图片 ${nDl} 张都无文字` : ''}`);
+}
+// 26 画面缩成关键词卡（src/plan/kwcard.ts，t191u）：统一缓动、尺寸对数插值无跳变、卡片不压字幕区、整词一次出现；
+//    每期每个 kwCards：词 ≤6 字且是这一镜台词原词（非占位 / 引导词）、素材登记在 kwcards.json 且审核标记全过（无文字 / 外国人 / 人民币 / 国徽国旗 / 宗教建筑）、
+//    落定帧 = 关键词念完后 0–lagMax 帧且前后留够全屏 / 停留时间、音效峰值落在收缩中点 / 落定帧并压在人声下、不另加文字参数
+{
+  const NEG = process.env.PLAN_NEG;
+  if (KWCARD.ease !== CAM_EASE) fail('KWCARD', `关键词卡缓动 ${KWCARD.ease} ≠ 统一缓动 ${CAM_EASE}`);
+  for (const w of ['地铁', '核心板块', '六个字的词语']) { const c = cardBox(w); if (c.y + c.h >= KWCARD.subTop || c.x < SAFE.x0 || c.x + c.w > SAFE.x1 || c.y < SAFE.y0) fail('KWCARD', `「${w}」卡片 ${c.x},${c.y} ${c.w}×${c.h} 压到字幕区 / 出安全区（底边要 < ${KWCARD.subTop}）`); }
+  for (const dir of KW_DIRS) { let prev = mediaBox('核心板块', kwK(0, 60, dir)), vmax = 0;
+    for (let f = 1; f <= 80; f++) { const b = mediaBox('核心板块', kwK(f, 60, dir)), v = Math.abs(Math.log(b.w / prev.w)); vmax = Math.max(vmax, v); if (v > MOVE_RULE.maxStep.lnS) fail('KWCARD', `${dir} 第 ${f} 帧尺寸一帧变化过大（ln ${v.toFixed(3)}）`); prev = b; }
+    const e0 = Math.abs(Math.log(mediaBox('核心板块', kwK(60 - KWCARD.dur + 1, 60, dir)).w / mediaBox('核心板块', kwK(60 - KWCARD.dur, 60, dir)).w));
+    if (e0 > vmax * .1) fail('KWCARD', `${dir} 起步速度不为 0（${e0.toFixed(4)}），不是 ${CAM_EASE} 缓动`); }
+  let src = fs.readFileSync('src/mg/media.tsx', 'utf8');
+  if (NEG === 'kwc_src_split') src = src.replace('>{word}<', '>{[...word].map((ch, i) => <span key={i} style={{opacity: cl((f - land + i * 3) / 6)}}>{ch}</span>)}<');
+  if (/\[\.\.\.word\]|word\.split|Array\.from\(word\)/.test(src)) fail('KWCARD', 'src/mg/media.tsx 把关键词拆成单字逐个出现（要求整词一次出现）');
+  if (!/kwK\(/.test(src) || /spring\(|interpolate\(/.test(src)) fail('KWCARD', 'src/mg/media.tsx 收缩进度没走 kwcard.ts 的 kwK（统一缓动）');
+  let nKw = 0;
+  for (const ep of EPISODES) {
+    const stA = []; let t = 0; ep.shots.forEach((s, i) => { if (i) t -= s.inTrans.len; stA.push(t); t += shotLen(s); });
+    ep.shots.forEach((s, i) => {
+      if (s.plan.id !== KWCARD_ID) return; nKw++;
+      const p = {...s.props}, g = ep.groups[i] ?? [];
+      if (NEG === 'kw_long') p.word = '一线强二线核心板'; if (NEG === 'kw_not_in_line') p.word = '学区划片'; if (NEG === 'kw_dir') p.dir = 'zoom';
+      if (NEG === 'kw_extra') p.sub = '经过几年密集换手'; if (NEG === 'kw_late') p.land += 60;
+      const text = g.map((k) => ep.subs[k].text).join('');
+      const ends = g.map((k) => kwEndFrame(ep.subs[k], p.word)).filter((v) => v != null);
+      const toEp = (cf) => stA[i] + cf - (s.trim ?? 0) + (s.hold && cf - (s.trim ?? 0) >= s.hold.at ? s.hold.len : 0);
+      const landEp = toEp(p.land), visFrom = stA[i] + (s.inTrans?.len ?? 0) / 2, nxt = ep.shots[i + 1], visTo = nxt ? stA[i + 1] + nxt.inTrans.len / 2 : stA[i] + shotLen(s);
+      const mf = `public/${String(p.src).replace(/[^/]+$/, '')}kwcards.json`;
+      let man = null; if (fs.existsSync(mf)) { const all = JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {}; man = Object.values(all).find((v) => v.out === p.src) ?? null; }
+      if (man && NEG === 'kw_flag') man = {...man, religiousBuildings: true}; if (man && NEG === 'kw_textfree') man = {...man, textFree: false}; if (NEG === 'kw_unlisted') man = null;
+      if (!fs.existsSync(`public/${p.src}`)) fail(ep.name, `第 ${i} 镜关键词卡素材 public/${p.src} 不存在`);
+      for (const b of kwCheck({word: p.word, text, dir: p.dir, land: p.land, kwEnd: ends[0] ?? null, landEp, visFrom, visTo, src: p.src, manifest: man, props: p})) fail(ep.name, `第 ${i} 镜关键词卡：${b}`);
+      if (p.word && (isPlaceholder(p.word) || CTA_RE.test(p.word))) fail(ep.name, `第 ${i} 镜关键词「${p.word}」是占位词 / 引导词`);
+      // 音效：峰值 = 动作帧；动作帧 = 收缩中点 / 落定帧；电平在人声下
+      const want = kwCues(p.land, KW_DIRS.includes(p.dir) ? p.dir : 'collapse').map(toEp), evs = ep.sfx.filter((e) => e.shot === i && e.src === 'cue');
+      want.forEach((w, k) => { const e = evs.find((x) => Math.abs(x.anchor - w) <= SFX_PEAK_TOL && NEG !== 'kw_sfx');
+        if (!e) fail(ep.name, `第 ${i} 镜关键词卡${k ? '落定' : '收缩'}帧 ${Math.round(w)} 没有对齐的音效（峰值 ±${SFX_PEAK_TOL} 帧）`);
+        else if (e.gainDb > -18) fail(ep.name, `第 ${i} 镜关键词卡音效 ${e.cat} ${e.gainDb}dB 盖过人声（≤ -18dB）`); });
+    });
+  }
+  console.log(`✓ 关键词卡：统一 ${CAM_EASE} 缓动、尺寸对数插值无跳变、卡片在字幕区之上、整词一次出现${nKw ? `；口播期 ${nKw} 张卡的词都取自本镜台词、素材审核全过、落定帧跟着关键词、收缩 / 落定音效峰值对齐且在人声下` : ''}`);
 }
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');
