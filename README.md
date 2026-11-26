@@ -46,6 +46,7 @@ npm run render          # 先 plan:check，再出全部整片；可带 intros|fi
 npm run stills:v31      # 先 plan:check，只出 v3.1 关键帧预览（可带组名）
 bash tools/fetch_bg.sh <期名> [--plan]   # 每期背景素材现搜现下 → public/video/ep/<期名>/（gblur σ7）
 node tools/fetch_bg.mjs <期名> --clear-only   # v6.0.3：给航拍生成不虚化的 <tag>.clear.mp4 + 测亮度；picks 里逐条写 clearReviewed / clearNote（看过清晰画面）
+node --no-warnings tools/plan_kwcards.mjs <期名>   # v6.0.3 t192u：按自动选位生成关键词卡素材草案 work/ep/<期名>/kwcard_plan.json
 node --no-warnings tools/fetch_kwcard.mjs <期名>   # v6.0.3：关键词卡素材（规则 26）每期现下，读 work/ep/<期名>/kwcard_plan.json，写 kwcards.json
 python3 tools/gen_floorplan.py   # v6.0.3：重新生成无文字的户型线稿 public/art/floorplan.png（内置图片不得自带数字或文字，登记见 src/plan/art.ts）
 node --no-warnings tools/fetch_sfx.mjs <期名>      # 每期音效现搜现下（CC0 / Pixabay），完成后自动实测峰值

@@ -17,10 +17,11 @@ export const SHOWS_DEMO_NUMS: Record<string, (p: P) => boolean> = {
   'PE22-RentSaleRatio': (p) => !p?.head,
   'MG19-RingGauge': (p) => !p?.center,
   'MG33-QuoteCard': () => false,
-  'MG43-MediaToCard': () => false,  // 规则 26：只显示 word（本期原词），不传时显示占位「关键词」，无数字
+  'MG43-MediaToCard': () => false,
+  'S3-FocusZoom': (p) => !p?.title,  // 规则 27：不传 title 时显示示例句  // 规则 26：只显示 word（本期原词），不传时显示占位「关键词」，无数字
 };
 /** 不显示在画面上的参数键（布局/时序），不参与数字检查 */
-const SKIP = new Set(['src', 'kind', 'dir', 'land', 'cueCats', 'cueAt', 'cues', 'warn', 'fill', 'bar', 'nums', 'chipTone', 'plan']);
+const SKIP = new Set(['back', 'src', 'kind', 'dir', 'land', 'cueCats', 'cueAt', 'cues', 'warn', 'fill', 'bar', 'nums', 'chipTone', 'plan']);
 /** 收集组件会显示的文字（递归取字符串） */
 export const shownTexts = (p: unknown, key = ''): string[] => {
   if (SKIP.has(key)) return [];

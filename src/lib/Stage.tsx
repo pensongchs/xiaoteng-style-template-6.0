@@ -73,6 +73,7 @@ export const Subs: React.FC<{plan: Plan; frame?: number}> = ({plan, frame}) => {
   const i = plan.subs.findIndex((x) => f >= x.from && f < x.to);
   if (i < 0 || SUB_REVEAL !== 'line') return null;
   const s = plan.subs[i], next = plan.subs[i + 1], tail = !next || next.from > s.to;
+  if ((s as {hideTo?: number}).hideTo != null && f < (s as {hideTo?: number}).hideTo!) return null;  // 规则 27：标题放大整行可见期间这句字幕让位（同屏不重复堆字）
   const out = tail ? Math.max(0, Math.min(1, (s.to - f) / 6)) : 1;
   const ph = lineSegs(s.text, kwOf(s));
   return <div style={{position: 'absolute', left: 0, right: 0, bottom: SUB_STYLE.bottom, display: 'flex', justifyContent: 'center', opacity: out}}>

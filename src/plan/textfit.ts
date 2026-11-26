@@ -28,7 +28,7 @@ export const dupBlocks = (blocks: string[], subs: string[]) => blocks.filter((t)
   const sp = sentencePart(t), n = hanLen(t); const r = sp ? Math.max(0, ...subs.map((s) => dupRatio(sp.replace(/\|/g, ''), s) * hanLen(sp) / n)) : 0; return {t, r};
 }).filter((x) => x.r > DUP_MAX);
 /** 文字层数：顶层每个带文字的参数算 1 层；xxTitle 与 xxs 成对算 1 层；英文装饰（en / enFront）和时序参数不算 */
-const NOT_LAYER = new Set(['src', 'kind', 'dir', 'land', 'cueCats', 'en', 'enFront', 'cueAt', 'cues', 'warn', 'fill', 'bar', 'nums', 'chipTone', 'plan', 'num']);
+const NOT_LAYER = new Set(['keyWord', 'back', 'src', 'kind', 'dir', 'land', 'cueCats', 'en', 'enFront', 'cueAt', 'cues', 'warn', 'fill', 'bar', 'nums', 'chipTone', 'plan', 'num']);
 const hasText = (v: unknown): boolean => typeof v === 'string' ? v.trim() !== '' : Array.isArray(v) ? v.some(hasText) : !!v && typeof v === 'object' && Object.values(v).some(hasText);
 export const textLayers = (p: Record<string, unknown> = {}) => {
   const keys = Object.keys(p).filter((k) => !NOT_LAYER.has(k) && hasText(p[k]));

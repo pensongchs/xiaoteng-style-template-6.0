@@ -71,33 +71,21 @@ export const S2: Plan = {
   ],
 };
 
-/* ---------- 3 重点拉近 ---------- */
+/* ---------- 3 重点拉近 → v6.0.3 规则 27 标题放大（时间 / 版式见 titlezoom.ts；标题和重点词由编排器从本期文案给，这里是组件预览用的示例） ---------- */
 export const S3_LINE = '选房先看的不是装修，是通勤';
-export const S3_CH = 78; // 每字固定格宽（76px 字 + 2px 字距）
-export const S3_Y = 548;
-export const S3_KEY = {start: 11, len: 2};
-export const s3CharX = (i: number) => 960 - (S3_LINE.length * S3_CH) / 2 + i * S3_CH;
-export const S3_KEY_CX = s3CharX(S3_KEY.start) + S3_CH * S3_KEY.len / 2;
+export const S3_KEY_WORD = '通勤';
+export const S3_LAND = 96;
 export const S3: Plan = {
-  id: 'S3-FocusZoom', duration: 180,
-  cam: [
-    {f: 0, x: 960, y: 530, s: .94},
-    {f: 22, s: 1, e: 'push', why: 'emph'},
-    {f: 66}, {f: 88, x: S3_KEY_CX, y: S3_Y, s: 2.5, e: 'push', why: 'emph'},
-  ],
-  opacity: {
-    card: inn(0, 14),
-    rest: [{f: 0, v: 1}, {f: 66, v: 1}, {f: 84, v: .16, e: 'soft'}],
-    vignette: [{f: 0, v: 0}, {f: 66, v: 0}, {f: 88, v: 1, e: 'soft'}],
-    tag: inn(90, 12),
-  },
+  id: 'S3-FocusZoom', duration: 240,
+  cam: [{f: 0, x: 960, y: 540, s: 1}, {f: 240, s: 1.02, e: 'drift'}],
+  opacity: {},
   focus: [
-    {from: 22, to: 66, rect: {x: 300, y: 400, w: 1320, h: 300}, name: '句卡'},
-    {from: 88, to: 180, rect: {x: S3_KEY_CX - S3_CH, y: S3_Y - 48, w: S3_CH * 2, h: 130}, name: '通勤'},
+    {from: 8, to: 72, rect: {x: 260, y: 420, w: 1400, h: 200}, name: '整行标题'},
+    {from: 96, to: 240, rect: {x: 410, y: 380, w: 1100, h: 280}, name: '重点词'},
   ],
   subs: [
-    {from: 0, to: 66, text: '很多人选房，先看装修'},
-    {from: 66, to: 180, text: '其实更该先看的，是通勤'},
+    {from: 0, to: 96, text: '很多人选房，先看装修', kw: ['装修']},
+    {from: 96, to: 240, text: '其实更该先看的，是通勤', kw: ['通勤']},
   ],
 };
 

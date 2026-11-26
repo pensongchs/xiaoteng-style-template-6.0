@@ -34,6 +34,9 @@ import {C} from '../src/theme.ts';
 import {scanPhotoComps} from '../tools/photo_scan.mjs';
 import {GOLD_FN, GLINT, GLINT_RULE, glintWindow, glintCheck, glintEpFrames} from '../src/plan/glint.ts';
 import {ART, IMG_EXT} from '../src/plan/art.ts';
+import {TZ, TZ_ID, tzCheck, tzLayout, tzK, tzWorld} from '../src/plan/titlezoom.ts';
+import {AUTO, KW_NOUNS, DEMO_KEYWORDS, isVisualNoun, nounsIn, titleOf, OPENER_RE, CONCLUDE_RE} from '../src/plan/autoplace.ts';
+import {epStarts} from '../src/plan/compose.ts';
 import {KWCARD, KWCARD_ID, KW_DIRS, cardBox, mediaBox, kwK, kwEndFrame, kwCheck, kwCues} from '../src/plan/kwcard.ts';
 const isOutro = (s) => s.plan.id === OUTRO_ID;
 // 反例注入（只给 scripts/plan-neg.mjs 用）：PLAN_NEG=<用例> 时先把一处数据改坏，再跑全部检查，必须报出对应错误
@@ -94,6 +97,9 @@ if (process.env.PLAN_NEG) {
     art_unregistered: () => { delete ART['mortgage.jpg']; },
     // v6.0.3 t191u 规则 26 关键词卡（kw_* 需要口播期里挂了 kwCards；kwc_ease / kwc_subzone / kwc_src_split 模板里也能跑）
     kwc_ease: () => { KWCARD.ease = 'linear'; }, kwc_subzone: () => { KWCARD.top = 700; }, kwc_src_split: () => {},
+    tz_ease: () => { TZ.ease = 'linear'; }, tz_src_split: () => {}, auto_noun: () => { KW_NOUNS[0].words.push('政策'); },
+    tz_long: () => {}, tz_not_line: () => {}, tz_key: () => {}, tz_nohide: () => {}, tz_late: () => {}, tz_sfx: () => {},
+    auto_early: () => {}, auto_near: () => {}, auto_gap: () => {}, auto_hard: () => {},
     kw_long: () => {}, kw_not_in_line: () => {}, kw_flag: () => {}, kw_textfree: () => {}, kw_dir: () => {}, kw_extra: () => {}, kw_late: () => {}, kw_sfx: () => {}, kw_unlisted: () => {},
   }[process.env.PLAN_NEG];
   if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
@@ -325,7 +331,8 @@ for (const ep of EPISODES) {
   ep.shots.forEach((s, i) => {
     if (isOutro(s)) return;
     const subs = ep.groups[i].map((k) => ep.subs[k].text), id = s.comp ?? s.plan.id;
-    const blocks = i ? shownTexts(s.props ?? {}).filter((t) => !/^[\x00-\x7F]*$/.test(t)) : [ep.intro.title, ...ep.intro.flyers.map((x) => x.t)];
+    // 规则 27：标题放大的标题就是这句台词，整行可见期间字幕让位（hideTo），由第 27 项单独核对，这里不算复述
+    const blocks = (i ? shownTexts(s.props ?? {}).filter((t) => !/^[\x00-\x7F]*$/.test(t)) : [ep.intro.title, ...ep.intro.flyers.map((x) => x.t)]).filter((t) => !(s.plan.id === TZ_ID && t === s.props?.title));
     nb += blocks.length;
     for (const d of dupBlocks(blocks, subs)) fail(ep.name, `第 ${i} 镜 MG 文字「${d.t}」和同时段字幕重合 ${(d.r * 100).toFixed(0)}%（>${DUP_MAX * 100}%），MG 只放关键词 / 提炼`);
     if (i) { const n = textLayers(s.props); if (n > LAYERS_MAX) fail(ep.name, `第 ${i} 镜 ${id} 同时可见文字层 ${n} 层（>${LAYERS_MAX}：标题 + 副文 + 标签组）`); }
@@ -832,6 +839,59 @@ for (const ep of EPISODES) {
     });
   }
   console.log(`✓ 关键词卡：统一 ${CAM_EASE} 缓动、尺寸对数插值无跳变、卡片在字幕区之上、整词一次出现${nKw ? `；口播期 ${nKw} 张卡的词都取自本镜台词、素材审核全过、落定帧跟着关键词、收缩 / 落定音效峰值对齐且在人声下` : ''}`);
+}
+// 27 标题放大（src/plan/titlezoom.ts、src/scenes/S3FocusZoom.tsx，t192u）：统一缓动、缩放无跳变、放大后的重点词不压字幕区、整行一次出现；
+//    每期每处：标题 = 这句台词原文（4–14 字）、重点词 ≤6 字在标题里、落定帧 = 重点词念完后 0–30 帧、整行可见期间字幕让位（不重复堆字）、shimmer 峰值对准落定帧且在人声下
+{
+  const NEG = process.env.PLAN_NEG;
+  if (TZ.ease !== CAM_EASE) fail('TITLEZOOM', `标题放大缓动 ${TZ.ease} ≠ 统一缓动 ${CAM_EASE}`);
+  { const L = tzLayout('选房先看的不是装修是通勤', '通勤'); let p0 = tzWorld(L, tzK(0, 60)).s, vmax = 0;
+    for (let f = 1; f <= 100; f++) { const w = tzWorld(L, tzK(f, 60, true)).s, v = Math.abs(Math.log(w / p0)); vmax = Math.max(vmax, v); if (v > MOVE_RULE.maxStep.lnS) fail('TITLEZOOM', `第 ${f} 帧缩放一帧变化过大（ln ${v.toFixed(3)}）`); p0 = w; }
+    const L14 = tzLayout('一二三四五六七八九十一二三四', '四五六七八九'); if (L14.w > SAFE.x1 - SAFE.x0 || L14.kn * L14.cell * L14.S > SAFE.x1 - SAFE.x0 || TZ.cy + L14.size * L14.S * .6 >= TZ.subTop) fail('TITLEZOOM', '14 字标题 / 6 字重点词放大后出安全区或压字幕区'); }
+  let src = fs.readFileSync('src/scenes/S3FocusZoom.tsx', 'utf8');
+  if (NEG === 'tz_src_split') src = src.replace('opacity: op * ro', 'opacity: op * ro * Math.min(1, Math.max(0, (f - i * 3) / 6))');
+  if (/f - i \*|i \* \d+\)|delay/.test(src)) fail('TITLEZOOM', 'src/scenes/S3FocusZoom.tsx 标题逐字错开出现（要求整行一次出现）');
+  if (!/tzK\(/.test(src) || /spring\(|interpolate\(/.test(src)) fail('TITLEZOOM', 'src/scenes/S3FocusZoom.tsx 推近进度没走 titlezoom.ts 的 tzK（统一缓动）');
+  let nTz = 0;
+  for (const ep of EPISODES) { const st = epStarts(ep.shots);
+    ep.shots.forEach((s, i) => { if (s.plan.id !== TZ_ID) return; nTz++;
+      const p = {...s.props}; if (NEG === 'tz_long') p.title = '第二 二手房已经成为了市场的成交主力'; if (NEG === 'tz_key') p.keyWord = '学区划片'; if (NEG === 'tz_late') p.land += 50;
+      const k = ep.subs.findIndex((l) => l.hideTo != null && l.from >= st[i] - 30 && l.from < st[i] + shotLen(s)), line = ep.subs[k] ?? ep.subs[ep.groups[i][0]];
+      const lineText = NEG === 'tz_not_line' ? '买二手房别只盯房东降了多少' : line.text;
+      const toEp = (cf) => st[i] + cf - (s.trim ?? 0), landEp = toEp(p.land), nx = ep.shots[i + 1];
+      const visFrom = st[i] + s.inTrans.len / 2, visTo = nx ? st[i + 1] + nx.inTrans.len / 2 : st[i] + shotLen(s);
+      for (const b of tzCheck({title: p.title, key: p.keyWord, lineText, land: p.land, landEp, kwEnd: kwEndFrame(line, p.keyWord), visFrom, visTo, lineTo: line.to, back: p.back, hideTo: NEG === 'tz_nohide' ? undefined : line.hideTo, props: p})) fail(ep.name, `第 ${i} 镜标题放大：${b}`);
+      const e = ep.sfx.find((x) => x.shot === i && x.src === 'cue' && Math.abs(x.anchor - landEp) <= SFX_PEAK_TOL && NEG !== 'tz_sfx');
+      if (!e) fail(ep.name, `第 ${i} 镜标题放大落定帧 ${landEp} 没有对齐的音效（峰值 ±${SFX_PEAK_TOL} 帧）`); else if (e.gainDb > -18) fail(ep.name, `第 ${i} 镜标题放大音效 ${e.gainDb}dB 盖过人声`);
+    });
+  }
+  console.log(`✓ 标题放大：统一 ${CAM_EASE} 缓动、缩放无跳变、14 字标题 / 6 字重点词放大后不出安全区不压字幕、整行一次出现${nTz ? `；口播期 ${nTz} 处标题都是台词原句、重点词在句中、落定跟着重点词、整行可见时字幕让位、落定音效对齐且在人声下` : ''}`);
+}
+// 28 自动选位（src/plan/autoplace.ts，t192u）：触发词表只收可视名词、样例词不进选位；每期：关键词卡 / 标题放大的镜不在片头前 10s、
+//    不与清晰航拍窗 / 地图 / 结论卡同镜或相邻、关键词卡间隔 ≥40s 且全片 ≤ 上限、标题放大只在小节开头 / 结论引出句、进出运镜不同、没有素材的不硬上
+{
+  const NEG = process.env.PLAN_NEG;
+  for (const c of KW_NOUNS) for (const w of c.words) if (!isVisualNoun(w)) fail('AUTO', `触发词「${w}」不是可视名词（抽象词 / 超过 6 字）`);
+  const src = fs.readFileSync('src/plan/autoplace.ts', 'utf8'); if (/DEMO_KEYWORDS/.test(src.slice(src.indexOf('export const planAuto')))) fail('AUTO', 'planAuto 读了样例词 DEMO_KEYWORDS（选位只认通用词表）');
+  let nA = 0;
+  for (const ep of EPISODES) { const st = epStarts(ep.shots), used = ep.shots.map((s, i) => (s.plan.id === KWCARD_ID || s.plan.id === TZ_ID ? i : -1)).filter((i) => i >= 0);
+    if (NEG === 'auto_early') used.push(1); if (NEG === 'auto_near') used.push(ep.shots.findIndex((s) => s.clear));
+    const bad = new Set(ep.shots.flatMap((s, i) => (s.clear || s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' ? [i - 1, i, i + 1] : [])));
+    const kwFrames = used.filter((i) => ep.shots[i]?.plan.id === KWCARD_ID).map((i) => st[i]); if (NEG === 'auto_gap' && kwFrames.length) kwFrames.push(kwFrames[0] + 300);
+    for (const i of used) { const s = ep.shots[i], nx = ep.shots[i + 1]; nA++;
+      if (st[i] < AUTO.introSec * 30) fail(ep.name, `第 ${i} 镜自动放的 ${s?.plan.id ?? ''} 在片头前 ${AUTO.introSec}s`);
+      if (bad.has(i)) fail(ep.name, `第 ${i} 镜 ${s?.plan.id ?? ''} 与清晰航拍窗 / 地图 / 结论卡同镜或相邻`);
+      if (s && nx && s.move === nx.move) fail(ep.name, `第 ${i} 镜 ${s.plan.id} 进出两个衔接都是 ${s.move}`);
+      if (s?.plan.id === TZ_ID) { const g = ep.groups[i], l = ep.subs[g[0]]; if (!OPENER_RE.test(l.text) && !CONCLUDE_RE.test(l.text)) fail(ep.name, `第 ${i} 镜标题放大不在小节开头 / 结论引出句（${l.text}）`); }
+      if (s?.plan.id === KWCARD_ID && !isVisualNoun(s.props.word)) fail(ep.name, `第 ${i} 镜关键词卡「${s.props.word}」不是触发词表里的可视名词`); }
+    kwFrames.sort((a, b) => a - b).forEach((f, k) => { if (k && f - kwFrames[k - 1] < AUTO.kw.gapSec * 30) fail(ep.name, `关键词卡间隔 ${((f - kwFrames[k - 1]) / 30).toFixed(1)}s < ${AUTO.kw.gapSec}s`); });
+    if (kwFrames.length > AUTO.kw.max) fail(ep.name, `关键词卡 ${kwFrames.length} 张 > ${AUTO.kw.max}`);
+    const auto = ep.auto ?? [];
+    if (NEG === 'auto_hard') auto.push({kind: 'kw', shot: 4, line: 9, text: '', word: '新房', status: 'applied', why: ''});
+    for (const p of auto.filter((p) => p.kind === 'kw' && p.status === 'applied')) if (ep.shots[p.shot]?.plan.id !== KWCARD_ID || !fs.existsSync(`public/${ep.shots[p.shot].props?.src}`)) fail(ep.name, `自动选位第 ${p.shot} 镜「${p.word}」没有过审素材却标成已用（应降级回原组件）`);
+    if (ep.auto) console.log(`✓ ${ep.name} 自动选位：${ep.auto.filter((p) => p.status === 'applied').map((p) => `${p.kind === 'kw' ? '关键词卡' : '标题放大'}「${p.word}」第 ${p.shot} 镜`).join('，') || '无'}；降级 ${ep.auto.filter((p) => p.status === 'fallback').length} 处`);
+  }
+  console.log(`✓ 自动选位：触发词表 ${KW_NOUNS.reduce((n, c) => n + c.words.length, 0)} 个通用可视名词（样例词不进选位）${nA ? `；口播期 ${nA} 处自动落位都避开片头 10s / 清晰窗 / 地图 / 结论卡，间隔与数量在上限内` : ''}`);
 }
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');

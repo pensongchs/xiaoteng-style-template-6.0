@@ -179,7 +179,7 @@ export const META: Meta[] = [
   {id: 'MG29-SchoolZone', no: 24, name: 'SchoolZone', cn: '学区范围', cat: '地图', use: '划片范围内外判断'},
   {id: 'MG30-RouteCompare', no: 25, name: 'RouteCompare', cn: '路线对比', cat: '地图', use: '驾车 vs 地铁通勤时间'},
   {id: 'S2-WordToMap', no: 26, name: 'WordToImage', cn: '字变图', cat: '文字', use: '关键词推近穿过，变成对应图'},
-  {id: 'S3-FocusZoom', no: 27, name: 'KeywordZoom', cn: '关键词推近', cat: '文字', use: '一句话里推近重点词'},
+  {id: 'S3-FocusZoom', no: 27, name: 'KeywordZoom', cn: '标题放大（关键词推近）', cat: '文字', use: '小节开头 / 结论引出：一行标题推向重点词，重点词放大转金扫光，其余字退虚（规则 27）'},
   {id: 'MG31-HighlightStrike', no: 28, name: 'HighlightStrike', cn: '划掉与划重点', cat: '文字', use: '纠正误区：划掉旧说法、高亮新说法'},
   {id: 'MG32-TagPop', no: 29, name: 'TagPop', cn: '标签环绕', cat: '文字', use: '实景图四周弹出卖点标签'},
   {id: 'MG33-QuoteCard', no: 30, name: 'QuoteCard', cn: '金句卡', cat: '文字', use: '段落结论/金句'},

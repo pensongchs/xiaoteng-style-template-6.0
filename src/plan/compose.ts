@@ -13,6 +13,8 @@ import type {Plan, Rect} from '../lib/motion.ts';
 import {PLANS} from './plans.ts';
 import {MG_PLANS, FLOOR, floorY, META} from './mg.ts';
 import {KWCARD, KWCARD_ID, kindOf, kwCues, kwEndFrame, type KwSpec} from './kwcard.ts';
+import {TZ, TZ_ID, tzCues, type TzSpec} from './titlezoom.ts';
+import {planAuto, type AutoPick} from './autoplace.ts';
 import {PE_PLANS, META_PE} from './pe.ts';
 import {compType, pickMoves, pickShotMove, type MoveId, type ShotMoveId} from './camfx.ts';
 import {planClear, CLEAR, type ClearWin, type Pin} from './clear.ts';
@@ -76,7 +78,9 @@ export const anchorOf = (p: Plan): Rect => ANCHOR[p.id] ?? p.focus[p.focus.lengt
 /** v6.0.2：hook = 首屏钩子（从文案摘的原文，≤12 字，见 script.ts）；outro = 署名后的软收尾卡（预告/悬念/回顾，不引导关注）；
  *  bgLuma = 本期背景素材实测亮度（tools/bg_luma.mjs 生成），收尾卡据此挑背景、算提亮；
  *  syn = 本期 MG 标签同义词（标签 → 文案原词），bgWhy = 场景匹配率不到 SCENE_MIN 时的说明 */
-export type EpText = {/** v6.0.3 规则 26：关键词卡（镜号 → 词 / 素材 / 方向），这一镜换成 MG43-MediaToCard，见 kwcard.ts */ kwCards?: Record<number, KwSpec>;
+export type EpText = {/** v6.0.3 规则 26：关键词卡（镜号 → 词 / 素材 / 方向），这一镜换成 MG43-MediaToCard，见 kwcard.ts；不写 = 自动选位（autoplace.ts） */ kwCards?: Record<number, KwSpec>;
+  /** v6.0.3 规则 27：标题放大（镜号 → 句号 / 标题 / 重点词），这一镜换成 S3-FocusZoom，见 titlezoom.ts；不写 = 自动选位 */ titleZooms?: Record<number, TzSpec>;
+  /** 本期关键词卡过审素材（词 → src），由 tools/fetch_kwcard.mjs 生成 src/plan/ep/<期名>.kwmedia.ts；auto: false 关掉自动选位 */ kwMedia?: Record<string, {src: string}>; auto?: false;
   /** v6.0.3：手动指定过渡预设（镜号 → 预设），不写就按规则自动选 */ moves?: Record<number, MoveId>;
   /** v6.0.3：清晰航拍窗覆盖（镜号 → 窗口 / 定位点；看过素材后把定位点放到具体楼群上）；false = 本期不加（plan:check 21 会报数量不够） */ clear?: Record<number, {at?: number; len?: number; pins?: (Partial<Pin> & {x: number; y: number})[]}> | false;
   /** v6.0.3：本期看过清晰版、可做清晰窗的素材（tools/bg_luma.mjs 生成 CLEAR_OK） */ clearOk?: string[];
@@ -173,7 +177,7 @@ export const withBgs = (shots: Shot[], ep: string): Shot[] => {
 
 /** 口播期（真实音频时间码）：字幕行来自 tools/ep_subs.py（逐字对齐），groups 把行分成镜头（第 0 组 = 片头 = 文案首句）；
  *  镜头起止 = 该组首句起点/下一组首句起点，衔接中点正好落在句子分界上；props 只换组件里的文字（版式动效不变）。 */
-export type TimedLine = {from: number; to: number; text: string; starts?: number[]; cf?: number[]; kw?: string[]};  // cf：逐字帧（去标点后每个字的起始帧，只给音效对齐用）；kw：本句重点词（必填，1–2 个，见 subkeys.ts KW_RULE）
+export type TimedLine = {from: number; to: number; text: string; starts?: number[]; cf?: number[]; kw?: string[]; hideTo?: number};  // hideTo：规则 27 标题放大整行可见期间这句字幕让位到该帧  // cf：逐字帧（去标点后每个字的起始帧，只给音效对齐用）；kw：本句重点词（必填，1–2 个，见 subkeys.ts KW_RULE）
 /** beats：组内关键动作对齐台词——组件第 at 帧要落在第 line 行（第 phrase 个短语）的起点；动作早了就在动作前定格等台词，动作晚了就多裁进场（保留 ≥24 帧铺垫） */
 export type Beat = {at: number; line: number; phrase?: number};
 /** cues：组件内「随台词点亮」——props.cues = 行号（或 [行号, 短语号]）列表，编排器换算成组件自己的帧 props.cueAt（已扣掉进场裁剪和定格）
@@ -181,10 +185,10 @@ export type Beat = {at: number; line: number; phrase?: number};
 export type TimedScript = {intro: IntroSpec; introPlan?: Plan; lines: TimedLine[]; groups: number[][]; total: number; audio: string; props?: Record<number, Record<string, unknown>>; beats?: Record<number, Beat>;
   badges?: Record<number, {n: number; of: number; cn: string}>; sfxPeaks?: Record<string, number>} & EpText;
 /** total = 音频帧数；filmTotal = 成片帧数（音频 + 收尾卡） */
-export type TimedComposed = Composed & {subs: TimedLine[]; total: number; filmTotal: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]; sfxPeaks?: Record<string, number>; bgLuma?: Record<string, number>; syn?: Record<string, string>; bgWhy?: string};
+export type TimedComposed = Composed & {subs: TimedLine[]; total: number; filmTotal: number; audio: string; groups: number[][]; intro: IntroSpec; sfx: SfxEvent[]; sfxDropped: SfxEvent[]; auto?: AutoPick[]; sfxPeaks?: Record<string, number>; bgLuma?: Record<string, number>; syn?: Record<string, string>; bgWhy?: string};
 /** 片头钩子期间（0–hookEnd 帧）屏幕上出现过的字幕行号 */
 export const hookScreenLines = (lines: {from: number; to: number}[]) => lines.map((l, k) => (l.from < hookEnd() && l.to > 0 ? k : -1)).filter((k) => k >= 0);
-export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
+const composeOnce = (name: string, sc: TimedScript): TimedComposed => {
   const used = new Set<string>(), log: Composed['log'] = [];
   const paras = sc.groups.slice(1).map((g) => g.map((k) => sc.lines[k].text).join(' / '));
   const rels = paras.map((p, i) => (i === 0 ? 'next' : relOf(p)) as Rel), kinds = rels.map((r) => REL_TRANS[r]), lens = kinds.map((k) => (k === 'cross' ? 16 : 18));
@@ -196,9 +200,11 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
   const introDur = en[0], intro: IntroSpec = {...sc.intro, hookCard: hook?.text}, introPlan = mkIntro(intro, introDur), extra = introDur - introPlan.duration;
   const shots: Shot[] = [{plan: introPlan, dur: introDur, ...(extra > 0 ? {hold: {at: IT.fly + IT.push + 4, len: extra}} : {})}];
   let prev: {anchor: Rect | {x: number; y: number}} = {anchor: keyPoint(intro)};
+  const hides: Record<number, number> = {};
   paras.forEach((para, i) => {
     const rel = rels[i], kind = kinds[i], len = lens[i];
     let plan: Plan, comp: string | undefined, props: Record<string, unknown> | undefined;
+    const kc = sc.kwCards?.[i + 1], tz = kc ? undefined : sc.titleZooms?.[i + 1];
     if (rel === 'summary') {
       const body = para.replace(/^[^：:，,]*[：:，,]/, ''), words = body.split(/[，, /]+/).map((w) => w.trim()).filter(Boolean).slice(0, 2);
       plan = {...MG33R, id: `${name}-结论`}; comp = 'MG33-QuoteCard'; props = {words};
@@ -206,12 +212,12 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
       const hit = LEXICON.find((l) => l.re.test(para) && !used.has(l.id));
       if (!hit) throw new Error(`「${para}」没匹配到组件`);
       used.add(hit.id); plan = byId[hit.id];
-      if (sc.kwCards?.[i + 1]) plan = byId[KWCARD_ID];  // 规则 26：这一镜换成关键词卡（照常占用词典命中，后面各镜的选择不变）
+      if (kc) plan = byId[KWCARD_ID]; else if (tz) plan = byId[TZ_ID];  // 规则 26 / 27：这一镜换成关键词卡 / 标题放大（照常占用词典命中，后面各镜的选择不变；原组件的 props / beats 不再用）
     }
-    const own = sc.props?.[i + 1]; if (own) props = {...props, ...own};
+    const own = kc || tz ? undefined : sc.props?.[i + 1]; if (own) props = {...props, ...own};
     let trim = rel === 'summary' ? 10 : TRIM[plan.id] ?? 12; const a = prev.anchor as Rect;
     const at = kind === 'pan' ? undefined : kind === 'expand' ? a : {x: a.x + (a.w ?? 0) / 2, y: a.y + (a.h ?? 0) / 2};
-    const bt = sc.beats?.[i + 1], ln = bt && sc.lines[bt.line];
+    const bt = kc || tz ? undefined : sc.beats?.[i + 1], ln = bt && sc.lines[bt.line];
     let wait = ln ? ln.from + (ln.starts?.[bt.phrase ?? 0] ?? 0) - (st[i + 1] + bt.at - trim) : 0;
     if (bt && wait < 0) { const skip = Math.min(-wait, Math.max(0, bt.at - 24 - trim)); trim += skip; wait = 0; } // 动作来得太晚：进场多裁几帧（保留 ≥24 帧铺垫）
     const hold = bt && wait > 0 ? {at: Math.max(0, bt.at - trim - 4), len: Math.round(wait)} : undefined;
@@ -220,11 +226,17 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
       const {cues, ...rest} = props as {cues: (number | [number, number])[]};
       props = {...rest, cueAt: cues.map((c) => { const [k, ph] = Array.isArray(c) ? c : [c, 0]; const l = sc.lines[k]; return Math.round(toComp(l.from + (l.starts?.[ph] ?? 0))); })};
     }
-    const kc = sc.kwCards?.[i + 1];
-    if (kc) {  // 落定帧 = 关键词念完 + lag，换算成组件帧；cueAt = 音效动作帧
+    const visFrom = st[i + 1] + len / 2;
+    if (kc) {  // 落定帧 = 关键词念完 + lag（不写 lag 时至少留够全屏画面 pre 帧，lag 不超过 lagMax），换算成组件帧；cueAt = 音效动作帧
       const dir = kc.dir ?? 'collapse', g = sc.groups[i + 1], ends = g.map((k) => kwEndFrame(sc.lines[k], kc.word)).filter((v): v is number => v != null);
-      const landEp = (ends[0] ?? sc.lines[g[0]].from + 60) + (kc.lag ?? KWCARD.lag), land = Math.round(landEp - st[i + 1] + trim);
+      const e0 = ends[0] ?? sc.lines[g[0]].from + 60, landEp = kc.lag != null ? e0 + kc.lag : Math.min(e0 + KWCARD.lagMax, Math.max(e0 + KWCARD.lag, Math.ceil(visFrom + KWCARD.pre + KWCARD.dur)));
+      const land = Math.round(landEp - st[i + 1] + trim);
       props = {word: kc.word, src: kc.src, kind: kindOf(kc.src), dir, land, cueAt: kwCues(land, dir), ...(dir === 'expand' ? {cueCats: KWCARD.sfx.expand} : {})};
+    }
+    if (tz) {  // 落定帧 = 重点词念完 + lag（至少留够整行停留），这句字幕让位到落定帧
+      const l = sc.lines[tz.line], e0 = kwEndFrame(l, tz.key) ?? l.to;
+      const landEp = tz.lag != null ? e0 + tz.lag : Math.min(e0 + TZ.lagMax, Math.max(e0 + TZ.lag, Math.ceil(visFrom + TZ.pre - 12 + TZ.dur))), land = Math.round(landEp - st[i + 1] + trim);
+      props = {title: tz.title, keyWord: tz.key, land, cueAt: tzCues(land), ...(tz.back ? {back: true} : {})}; hides[tz.line] = Math.round(landEp);
     }
     const badge = sc.badges?.[i + 1];
     shots.push({plan, trim, comp, props, dur: en[i + 1] - st[i + 1], inTrans: {kind, len, at}, ...(hold ? {hold} : {}), ...(badge ? {badge} : {})});
@@ -239,13 +251,41 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
   // v6.0.3 运镜预设 + 清晰航拍窗（动作帧 = 音效时间轴上的全部动作帧，含被密度规则丢掉的）
   assignMoves(shots, sc.moves);
   { const stA: number[] = []; let t = 0; shots.forEach((s, i) => { if (i) t -= s.inTrans!.len; stA.push(t); t += s.dur ?? s.plan.duration - (s.trim ?? 0); });
-    const acts = [...[...events, ...dropped].map((e) => e.anchor), ...glintEpFrames(shots, stA, (s) => (s as Shot).dur ?? (s as Shot).plan.duration - ((s as Shot).trim ?? 0))], q = shots.map((s, i) => (s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' ? i : -1)).filter((i) => i >= 0);
+    const acts = [...[...events, ...dropped].map((e) => e.anchor), ...glintEpFrames(shots, stA, (s) => (s as Shot).dur ?? (s as Shot).plan.duration - ((s as Shot).trim ?? 0))], q = shots.map((s, i) => (s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' || s.plan.id === KWCARD_ID || s.plan.id === TZ_ID ? i : -1)).filter((i) => i >= 0);
     const wins = sc.clear === false ? [] : planClear(shots, stA, acts, kws, stA[1], sc.total, q, sc.clearOk);
     wins.forEach((w, i) => { if (w) shots[i].clear = w; });
     if (sc.clear) for (const [k, o] of Object.entries(sc.clear)) { const i = +k, base = shots[i].clear ?? {at: 0, len: CLEAR.def, pins: []}; const lab = base.pins[0]?.label ?? (kws[i] ?? [])[0] ?? '';
       shots[i].clear = {at: o.at ?? base.at, len: o.len ?? base.len, pins: o.pins ? o.pins.map((p) => ({x: p.x, y: p.y, label: p.label ?? lab})) : base.pins} as ClearWin; } }
-  return {name, shots, log, moves: sc.moves, textLines: texts, hookOn: hookScreenLines(sc.lines), planned: {hook: !!sc.hook, outro: !!sc.outro}, subs: sc.lines, total: sc.total, filmTotal: sc.total + (outro ? outroLen(outro.dur) : 0), audio: sc.audio, groups: sc.groups, intro, hook, outro, bgMatch,
+  return {name, shots, log, moves: sc.moves, textLines: texts, hookOn: hookScreenLines(sc.lines), planned: {hook: !!sc.hook, outro: !!sc.outro}, subs: sc.lines.map((l, k) => (hides[k] != null ? {...l, hideTo: hides[k]} : l)), total: sc.total, filmTotal: sc.total + (outro ? outroLen(outro.dur) : 0), audio: sc.audio, groups: sc.groups, intro, hook, outro, bgMatch,
     sfx: events, sfxDropped: dropped, sfxPeaks: sc.sfxPeaks, bgLuma: sc.bgLuma, outroBg: sc.outroBg, syn: sc.syn, bgWhy: sc.bgWhy};
+};
+
+/** 每镜在成片里的起点（与 Chain / plan:check 同一算法） */
+export const epStarts = (shots: Shot[]) => { const st: number[] = []; let t = 0; shots.forEach((s, i) => { if (i) t -= s.inTrans!.len; st.push(t); t += s.dur ?? s.plan.duration - (s.trim ?? 0); }); return st; };
+/** 口播期编排（v6.0.3 t192u）：本期没手写 kwCards / titleZooms 时自动选位——先按原组件排一遍拿到清晰窗 / 地图 / 结论卡位置，
+ *  再按 autoplace.ts 选标题放大和关键词卡的镜，重排；复核时长（kwcard / titlezoom 的 pre / hold / lagMax）和进出运镜（同一镜进出两个衔接不同预设），不合格的那处降级回原组件。 */
+export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
+  if (sc.auto === false || sc.kwCards || sc.titleZooms) return composeOnce(name, sc);
+  const base = composeOnce(name, sc), st = epStarts(base.shots);
+  const block = base.shots.map((s, i) => (s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' || /^OUTRO/.test(s.plan.id) ? i : -1)).filter((i) => i >= 0);
+  const clear = base.shots.map((s, i) => (s.clear ? i : -1)).filter((i) => i >= 0);
+  const picks = planAuto({lines: sc.lines, groups: sc.groups, st, total: sc.total, block, clear, kwMedia: sc.kwMedia});
+  for (let round = 0; round < 4; round++) {
+    const on = picks.filter((p) => p.status === 'applied');
+    const kwCards = Object.fromEntries(on.filter((p) => p.kind === 'kw').map((p) => [p.shot, {word: p.word, src: sc.kwMedia![p.word].src}]));
+    const titleZooms = Object.fromEntries(on.filter((p) => p.kind === 'title').map((p) => { const l = sc.lines[p.line]; return [p.shot, {line: p.line, title: l.text.replace(/[，,、：:；;。！？!?]/g, ' ').replace(/\s+/g, ' ').trim(), key: p.word}]; }));
+    const out = composeOnce(name, {...sc, kwCards, titleZooms}), s2 = epStarts(out.shots);
+    let bad = false;
+    for (const p of on) {
+      const i = p.shot, s = out.shots[i], nx = out.shots[i + 1], land = (s.props?.land as number) - (s.trim ?? 0) + s2[i];
+      const visFrom = s2[i] + s.inTrans!.len / 2, visTo = nx ? s2[i + 1] + nx.inTrans!.len / 2 : s2[i] + (s.dur ?? 0);
+      const [pre, dur, hold] = p.kind === 'kw' ? [KWCARD.pre, KWCARD.dur, KWCARD.hold] : [TZ.pre - 12, TZ.dur, TZ.hold];
+      const why = land - dur < visFrom + pre ? '这一镜太短：放大 / 收缩前停留不够' : land + hold > visTo ? '这一镜太短：落定后停留不够' : nx && s.move === nx.move ? `进出两个衔接都是 ${s.move}（运镜重复）` : out.shots[i].clear || out.shots[i - 1]?.clear || nx?.clear ? '重排后与清晰航拍窗同镜或相邻' : '';
+      if (why) { p.status = 'fallback'; p.why = `${why} → 降级回原组件`; bad = true; }
+    }
+    if (!bad) return {...out, auto: picks};
+  }
+  return {...composeOnce(name, sc), auto: picks.map((p) => (p.status === 'applied' ? {...p, status: 'fallback' as const, why: '复核 4 轮仍有冲突 → 全部降级'} : p))};
 };
 
 /** 【示例】样片 A 文案与数字都是房产科普示例数据，不代表真实楼盘；每期换成本期文案 */

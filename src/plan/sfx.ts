@@ -42,6 +42,8 @@ export const COMP_SFX: Record<string, Act[]> = {
   'MG31-HighlightStrike': [{at: 26, cat: 'strike', what: '划掉'}, {at: 58, cat: 'shimmer', what: '划重点'}],
   'MG42-VsSplit': [{at: 8, cat: 'pop', what: '左右卡入场'}],
   // v6.0.3 规则 26：cueAt 由编排器按落定帧给（kwcard.ts kwCues）；expand 只有一个 cue，类别由 props.cueCats 覆盖成 whoosh_expand
+  // v6.0.3 规则 27：标题放大落定（重点词放大到位 + 扫光）一记 shimmer，峰值 = 落定帧
+  'S3-FocusZoom': [{cue: 0, cat: 'shimmer', what: '重点词放大落定'}],
   'MG43-MediaToCard': [{cue: 0, cat: 'whoosh_gather', what: '画面收缩'}, {cue: 1, cat: 'pop', what: '关键词卡落定'}],
   'MG15-FoldOpen': [{at: FOLD.at, cat: 'flip', what: '折页翻开'}],
   'S5-FlipCompare': [{at: S5_FLIP.from, cat: 'flip', what: '翻到实际'}],
