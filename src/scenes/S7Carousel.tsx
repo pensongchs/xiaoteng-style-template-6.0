@@ -5,6 +5,7 @@ import {En, Glass, Kicker, Photo} from '../lib/ui';
 import {track} from '../lib/motion';
 import {S7, S7_CARD, S7_K} from '../plan/plans';
 import {C, F} from '../theme';
+import {GLINT} from '../plan/glint';
 
 const ITEMS = [
   {n: '01', cn: '采光', en: 'DAYLIGHT', img: 'sun_room.jpg'},
@@ -28,7 +29,7 @@ export const S7Carousel: React.FC = () => {
       return <div key={i} style={{position: 'absolute', left: cx - w / 2, top: cy - h / 2, width: w, height: h, opacity: o,
         transform: `translateX(${dx}px) translateY(${(1 - en) * 40}px) translateZ(${-a1 * 280}px) rotateY(${rot}deg) scale(${sc})`,
         filter: `brightness(${1 - .55 * a1}) saturate(${1 - .3 * a1})`}}>
-        <Glass w={w} h={h} r={30} gold={Math.max(0, 1 - a * 2)}>
+        <Glass w={w} h={h} r={30} gold={Math.max(0, 1 - a * 2)} glint={GLINT['S7-Carousel'][i] ?? -1}>
           <Kicker en={`CHECK ${d.n}`} cn="看房要点" style={{position: 'absolute', left: 34, top: 36}} />
           <div style={{position: 'absolute', left: 32, top: 84, fontFamily: F.cn, fontWeight: 700, fontSize: 104, lineHeight: 1.1, color: C.text, letterSpacing: 6}}>{d.cn}</div>
           <En size={20} style={{position: 'absolute', left: 36, top: 210}}>{d.en}</En>

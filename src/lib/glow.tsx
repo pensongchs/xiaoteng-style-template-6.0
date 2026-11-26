@@ -3,11 +3,16 @@ import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import {GLOW, rgba, sweepAt, type GlowColor} from '../plan/glow';
 import {SMOOTH} from '../plan/camfx';
+import {glintAt} from '../plan/glint';
 
 const cl = (v: number) => Math.max(0, Math.min(1, v));
 /** 周期扫光：斜向光带从左扫到右（screen 混合），放在有 overflow:hidden 的容器里 */
-export const SweepGlint: React.FC<{r?: number; on?: number; phase?: number; alpha?: number; color?: GlowColor}> = ({r = 0, on = 1, phase = 0, alpha = GLOW.sweep.alpha, color = 'goldHi'}) => {
-  const f = useCurrentFrame(), k = sweepAt(f, phase);
+/** 重点卡扫光的可见窗口（组件帧）：Chain 按每镜的裁剪 / 定格 / 进出转场提供；单独预览组件时是整段 */
+export const GlintWin = React.createContext<{first: number; last: number}>({first: 0, last: Infinity});
+/** 重点卡扫光（v6.0.3 t190u）：卡片进入重点态（glint = 组件帧）时扫一次；镜头被剪短时提前到镜头开头或压缩长度，保证每镜可见一次 */
+export const useGlintK = (glint?: number) => { const f = useCurrentFrame(), w = React.useContext(GlintWin); if (glint == null || glint < 0) return -1; const g = glintAt(glint, w); const k = (f - g.at) / g.len; return k >= 0 && k <= 1 ? k : -1; };
+export const SweepGlint: React.FC<{r?: number; on?: number; phase?: number; alpha?: number; color?: GlowColor; k?: number}> = ({r = 0, on = 1, phase = 0, alpha = GLOW.sweep.alpha, color = 'goldHi', k: kk}) => {
+  const f = useCurrentFrame(), k = kk ?? sweepAt(f, phase);
   if (k < 0 || on <= 0) return null;
   const x = -40 + 160 * SMOOTH(k), a = alpha * on * Math.sin(Math.PI * k), b = GLOW.sweep.band * 100;
   return <div aria-hidden style={{position: 'absolute', inset: 0, borderRadius: r, pointerEvents: 'none', mixBlendMode: 'screen',

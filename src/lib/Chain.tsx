@@ -4,7 +4,8 @@ import {camAt, camTracks, prog, type Plan} from './motion';
 import {BgOverride, LayerFx, NoSubs, Subs} from './Stage';
 import {layerCss, moveFx, openFocus, shotMoveAt, type Fx, type SR} from '../plan/camfx';
 import {clearAt, clearSrc, CLEAR} from '../plan/clear';
-import {DustLayer} from './glow';
+import {DustLayer, GlintWin} from './glow';
+import {glintWindow} from '../plan/glint';
 import {ClearPins} from './ClearPins';
 import {BG_TAGS} from '../plan/bgmap';
 import {DRIFT_RATE, shotLen, type Shot, type Trans} from '../plan/reel';
@@ -68,9 +69,9 @@ const Wrap: React.FC<{shots: Shot[]; i: number; label?: string}> = ({shots, i, l
   if (fx) op = fx.outerOp;
   return <AbsoluteFill style={{transform: tf || undefined, transformOrigin: origin, opacity: op, clipPath: clip, filter: filt}}>
     <AbsoluteFill style={{transform: still ? `scale(${dz})` : undefined, transformOrigin: '960px 500px'}}>
-    <LayerFx.Provider value={layer}><NoSubs.Provider value><BgOverride.Provider value={s.bgSrc && s.bg ? {src: s.bgSrc, dim: BG_TAGS[s.bg].dim, clock: f + trim} : undefined}>{s.hold && f >= s.hold.at && f < s.hold.at + s.hold.len
+    <GlintWin.Provider value={glintWindow(trim, dur, s.hold?.len ?? 0, s.inTrans?.len ?? 0, shots[i + 1]?.inTrans?.len ?? 0)}><LayerFx.Provider value={layer}><NoSubs.Provider value><BgOverride.Provider value={s.bgSrc && s.bg ? {src: s.bgSrc, dim: BG_TAGS[s.bg].dim, clock: f + trim} : undefined}>{s.hold && f >= s.hold.at && f < s.hold.at + s.hold.len
       ? <Freeze frame={s.hold.at + trim}><Comp {...(s.comp ? {plan: s.plan} : {})} {...(s.props ?? {})} /></Freeze>
-      : <Sequence from={-trim + (s.hold && f >= s.hold.at ? s.hold.len : 0)} layout="none"><Comp {...(s.comp ? {plan: s.plan} : {})} {...(s.props ?? {})} /></Sequence>}</BgOverride.Provider></NoSubs.Provider></LayerFx.Provider>
+      : <Sequence from={-trim + (s.hold && f >= s.hold.at ? s.hold.len : 0)} layout="none"><Comp {...(s.comp ? {plan: s.plan} : {})} {...(s.props ?? {})} /></Sequence>}</BgOverride.Provider></NoSubs.Provider></LayerFx.Provider></GlintWin.Provider>
     </AbsoluteFill>
     {(s.move || shots[i + 1]?.move) && <DustLayer seed={i * 7 + 3} fx={{x: (fx?.dust.x ?? 0) + sm.x * 1.5, y: fx?.dust.y ?? 0, s: fx?.dust.s ?? 1}} on={1 - .5 * c} />}
     {s.clear && c > 0 && <ClearPins win={s.clear} c={c} />}

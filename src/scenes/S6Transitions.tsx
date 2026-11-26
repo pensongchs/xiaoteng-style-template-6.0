@@ -5,6 +5,7 @@ import {En, Glass, Kicker, Metal, Photo} from '../lib/ui';
 import {prog, track} from '../lib/motion';
 import {S6A, S6A_CARD, S6A_IMG, S6B, S6B_CARD, s6bCard} from '../plan/plans';
 import {C, F} from '../theme';
+import {GLINT} from '../plan/glint';
 
 export const S6aThroughCard: React.FC = () => {
   const f = useCurrentFrame();
@@ -22,7 +23,7 @@ export const S6aThroughCard: React.FC = () => {
     </AbsoluteFill>
   </>}>
     <div style={{position: 'absolute', left: cx - w / 2, top: cy - h / 2, opacity: co, transform: `translateY(${(1 - co) * 30}px)`}}>
-      <Glass w={w} h={h} gold={1 - dive}>
+      <Glass w={w} h={h} gold={1 - dive} glint={GLINT['S6a-ThroughCard'][0]}>
         <Kicker en="NEXT" cn="下一个" style={{position: 'absolute', left: 28, top: 32}} />
         <div style={{position: 'absolute', left: 28, top: 66, fontFamily: F.cn, fontWeight: 700, fontSize: 80, lineHeight: 1.1, color: C.text, letterSpacing: 4}}>楼龄</div>
         <En size={18} style={{position: 'absolute', left: 30, top: 170}}>BUILDING AGE</En>
@@ -57,7 +58,7 @@ export const S6bCardToGrid: React.FC = () => {
     {SIX.map((d, i) => {
       const r = s6bCard(i), hi = i === 1;
       return <div key={i} style={{position: 'absolute', left: r.x, top: r.y, filter: hi ? undefined : `brightness(${.78})`}}>
-        <Glass w={S6B_CARD.w} h={S6B_CARD.h} r={24} gold={hi ? 1 - .35 * back : 0}>
+        <Glass w={S6B_CARD.w} h={S6B_CARD.h} r={24} gold={hi ? 1 - .35 * back : 0} glint={GLINT['S6b-CardToGrid'][0]}>
           <div style={{position: 'absolute', left: 30, top: 28, fontFamily: F.num, fontWeight: 700, fontSize: 24, letterSpacing: 2, color: C.ice}}>{d.n}</div>
           <div style={{position: 'absolute', left: 28, top: 76, fontFamily: F.cn, fontWeight: 700, fontSize: 64, lineHeight: 1.1, color: C.text, letterSpacing: 3}}>{d.cn}</div>
           <En size={16} style={{position: 'absolute', left: 30, top: 170}}>{d.en}</En>

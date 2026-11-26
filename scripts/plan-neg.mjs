@@ -16,7 +16,7 @@ const CASES = [
   ['outro_dark_lift', /收尾卡提亮 0.8 不在/], ['outro_dark_veil', /收尾卡遮罩 .* 太黑/], ['outro_dark_luma', /收尾卡亮度估算 .*要求/, true],
   ['bg_religious', /宗教建筑元素/, true], ['bg_religious_unlabeled', /缺标注 religiousBuildings/, true], ['lexicon_sentence', /太长，像某期文案原句/],
   // v6.0.3 规则 21 清晰航拍穿插
-  ['clear_too_long', /清晰窗 150 帧，要求/, true], ['clear_early', /内不放清晰段/, true], ['clear_on_action', /压到组件 \/ 转场动作帧/, true], ['clear_not_aerial', /不是航拍/, true],
+  ['clear_too_long', /清晰窗 150 帧，要求/, true], ['clear_early', /内不放清晰段/, true], ['clear_on_action', /压到组件 \/ 转场 \/ 重点卡扫光动作帧/, true], ['clear_not_aerial', /不是航拍/, true],
   ['clear_pin_subzone', /出了安全区/, true], ['clear_pin_label', /定位标签「学区划片」不是从本段文案来的/, true], ['clear_none', /清晰航拍穿插 0 段/, true],
   ['clear_unreviewed', /清晰版没看过/, true], ['clear_luma', /清晰版亮度 .* 不一致/, true],
   // v6.0.3 规则 22 运镜预设
@@ -24,6 +24,9 @@ const CASES = [
   ['move_jump', /一帧变化过大/], ['move_velocity', /交接帧速度不连续/], ['shotmove_over', /整镜运镜 pushIn 幅度越界/], ['shotmove_repeat', /整镜运镜 .* 和上一镜重复/], ['photo_list', /图片卡组件名单和源码扫描不一致/],
   // v6.0.3 规则 23 光效
   ['glow_alpha', /光效 sweep 强度 0.6 超上限/], ['glow_color', /不在色板/], ['glow_period', /扫光每 30 帧一次/],
+  // v6.0.3 t190u 规则 24 重点卡扫光触发 / 25 图片素材无文字
+  ['glint_late', /扫光触发帧 500 → \d+ 放不进可见窗口/], ['glint_never', /算不出进入重点态的帧/], ['glint_src_missing', /S5FlipCompare.tsx:\d+ <Glass> 有重点态 gold 但没传扫光触发帧/], ['glint_unknown', /没登记的 GLINT\['MG99-Fake'\]/],
+  ['art_has_text', /floorplan.png 自带数字或文字/], ['art_unregistered', /mortgage.jpg 没登记/],
 ];
 let bad = 0, run = 0, skip = 0;
 for (const [c, re, needEp] of CASES) {

@@ -15,6 +15,7 @@ import {MG_PLANS, FLOOR, floorY, META} from './mg.ts';
 import {PE_PLANS, META_PE} from './pe.ts';
 import {compType, pickMoves, pickShotMove, type MoveId, type ShotMoveId} from './camfx.ts';
 import {planClear, CLEAR, type ClearWin, type Pin} from './clear.ts';
+import {glintEpFrames} from './glint.ts';
 import {MG33R, STORY, type Shot, type TransKind} from './reel.ts';
 import {BG_MAX_USE, BG_TAGS, bgCandidates, CITY, epBgSrc, epKey, pickBgs, pickScenes, sceneCands, type BgMatch, type Theme} from './bgmap.ts';
 import {hookEnd, pickHook, pickOutro, OUTRO, type Outro} from './script.ts';
@@ -229,7 +230,7 @@ export const composeTimed = (name: string, sc: TimedScript): TimedComposed => {
   // v6.0.3 运镜预设 + 清晰航拍窗（动作帧 = 音效时间轴上的全部动作帧，含被密度规则丢掉的）
   assignMoves(shots, sc.moves);
   { const stA: number[] = []; let t = 0; shots.forEach((s, i) => { if (i) t -= s.inTrans!.len; stA.push(t); t += s.dur ?? s.plan.duration - (s.trim ?? 0); });
-    const acts = [...events, ...dropped].map((e) => e.anchor), q = shots.map((s, i) => (s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' ? i : -1)).filter((i) => i >= 0);
+    const acts = [...[...events, ...dropped].map((e) => e.anchor), ...glintEpFrames(shots, stA, (s) => (s as Shot).dur ?? (s as Shot).plan.duration - ((s as Shot).trim ?? 0))], q = shots.map((s, i) => (s.comp === 'MG33-QuoteCard' || typeOf(s) === 'map' ? i : -1)).filter((i) => i >= 0);
     const wins = sc.clear === false ? [] : planClear(shots, stA, acts, kws, stA[1], sc.total, q, sc.clearOk);
     wins.forEach((w, i) => { if (w) shots[i].clear = w; });
     if (sc.clear) for (const [k, o] of Object.entries(sc.clear)) { const i = +k, base = shots[i].clear ?? {at: 0, len: CLEAR.def, pins: []}; const lab = base.pins[0]?.label ?? (kws[i] ?? [])[0] ?? '';

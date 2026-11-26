@@ -32,6 +32,8 @@ import {typeOf, transSlots} from '../src/plan/compose.ts';
 import {epKey} from '../src/plan/bgmap.ts';
 import {C} from '../src/theme.ts';
 import {scanPhotoComps} from '../tools/photo_scan.mjs';
+import {GOLD_FN, GLINT, GLINT_RULE, glintWindow, glintCheck, glintEpFrames} from '../src/plan/glint.ts';
+import {ART, IMG_EXT} from '../src/plan/art.ts';
 const isOutro = (s) => s.plan.id === OUTRO_ID;
 // 反例注入（只给 scripts/plan-neg.mjs 用）：PLAN_NEG=<用例> 时先把一处数据改坏，再跑全部检查，必须报出对应错误
 if (process.env.PLAN_NEG) {
@@ -83,6 +85,12 @@ if (process.env.PLAN_NEG) {
     glow_alpha: () => { GLOW.sweep.alpha = .6; },
     glow_color: () => { GLOW_COLORS.gold = '#FF3B30'; },
     glow_period: () => { GLOW.sweep.every = 30; },
+    // v6.0.3 t190u 重点卡扫光触发 / 图片素材无文字
+    glint_late: () => { GLINT['MG33-QuoteCard'][0] = 500; },
+    glint_never: () => { GLINT['MG33-QuoteCard'][0] = -1; },
+    glint_src_missing: () => {}, glint_unknown: () => {},
+    art_has_text: () => { ART['floorplan.png'] = {...ART['floorplan.png'], hasText: true}; },
+    art_unregistered: () => { delete ART['mortgage.jpg']; },
   }[process.env.PLAN_NEG];
   if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
   NEG();
@@ -648,7 +656,7 @@ for (const ep of EPISODES) {
   const wins = ep.shots.map((s, i) => (s.clear ? {i, s, a: st[i] + s.clear.at, b: st[i] + s.clear.at + s.clear.len} : null)).filter(Boolean);
   if (wins.length < minN || wins.length > maxN) fail(ep.name, `清晰航拍穿插 ${wins.length} 段，正片 ${body.toFixed(0)}s 要求 ${minN}–${maxN} 段（约每 ${CLEAR.everySec}s 一段）`);
   const tot = wins.reduce((n, w) => n + w.s.clear.len, 0); if (tot > body * 30 * CLEAR.share) fail(ep.name, `清晰航拍合计 ${(tot / 30).toFixed(1)}s，超过正片 ${CLEAR.share * 100}%`);
-  const acts = [...ep.sfx, ...(ep.sfxDropped ?? [])].map((e) => e.anchor);
+  const acts = [...[...ep.sfx, ...(ep.sfxDropped ?? [])].map((e) => e.anchor), ...glintEpFrames(ep.shots, st, shotLen)];
   if (process.env.PLAN_NEG === 'clear_on_action' && wins[0]) acts.push(wins[0].a + 6);
   const dir = `public/video/ep/${epKey(ep.name)}`, mf = `${dir}/manifest.json`, src = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {} : null;
   if (process.env.PLAN_NEG === 'clear_unreviewed' && src && wins[0]) src[wins[0].s.bg].clearReviewed = false;
@@ -659,7 +667,7 @@ for (const ep of EPISODES) {
     if (a < CLEAR.notBefore) fail(ep.name, `${nm} 从 ${a} 帧开始，开头 ${CLEAR.notBefore / 30}s 内不放清晰段`);
     if (isOutro(s) || s.comp === 'MG33-QuoteCard' || !i) fail(ep.name, `${nm} 不能放在片头 / 结论镜 / 收尾卡`);
     if (c.at < inL + CLEAR.edge || c.at + c.len > dur - outL - CLEAR.edge) fail(ep.name, `${nm} 离转场不到 ${CLEAR.edge} 帧（镜内 ${c.at}–${c.at + c.len}，可用 ${inL + CLEAR.edge}–${dur - outL - CLEAR.edge}）`);
-    const hit = acts.filter((f) => f >= a - CLEAR.actionPad && f <= b + CLEAR.actionPad); if (hit.length) fail(ep.name, `${nm} 压到组件 / 转场动作帧 ${hit.join(',')}（窗口 ±${CLEAR.actionPad} 帧内不能有重 MG 动作）`);
+    const hit = acts.filter((f) => f >= a - CLEAR.actionPad && f <= b + CLEAR.actionPad); if (hit.length) fail(ep.name, `${nm} 压到组件 / 转场 / 重点卡扫光动作帧 ${hit.join(',')}（窗口 ±${CLEAR.actionPad} 帧内不能有重 MG 动作）`);
     if (n && a - wins[n - 1].b < CLEAR.gap - c.len) fail(ep.name, `${nm} 和上一段清晰窗间隔不到 ${CLEAR.gap / 30}s`);
     if (BGT[s.bg]?.kind !== 'aerial') fail(ep.name, `${nm} 背景 ${s.bg} 不是航拍（清晰段只用城市航拍）`);
     if (src) { const m = src[s.bg];
@@ -732,6 +740,52 @@ for (const ep of EPISODES) {
   for (const f of ['src/lib/glow.tsx']) { const src = fs.readFileSync(f, 'utf8').replace(/linear-gradient\(#000 0 0\)/g, '');
     const lit = src.match(/#[0-9A-Fa-f]{3,8}\b|rgba?\(\s*\d/g); if (lit) fail('GLOW', `${f} 里有颜色字面量 ${[...new Set(lit)].join(' ')}（一律走 rgba(GLOW_COLORS…) 才受上限约束）`); }
   console.log(`✓ 光效：单层强度 ≤${GLOW.maxAlpha}，只用金 / 冰蓝，扫光 ${GLOW.sweep.every / 30}s 一次、呼吸 ${GLOW.halo.period / 30}s 一周期，粒子 ${GLOW.dust.n} 个且在 y≤${GLOW.dust.yMax}（字幕区外），光效源码无颜色字面量`);
+}
+// 24 重点卡扫光触发（src/plan/glint.ts，t190u）：每个带重点态（gold）的 Glass / Card / Face / Panel 都要传 glint（进入重点态的组件帧）；
+//    GLINT 每张卡都能算出进入重点态的帧；每期每镜：卡片在本镜可见窗口里进过重点态，就必须有一次 ≥minLen 帧、发生在重点态里的扫光（短镜头提前到镜头开头 / 压缩长度）
+{
+  const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.tsx') ? [`${d}/${e.name}`] : []);
+  let nTag = 0;
+  for (const file of walk('src')) {
+    let src = fs.readFileSync(file, 'utf8');
+    if (process.env.PLAN_NEG === 'glint_src_missing' && file.endsWith('S5FlipCompare.tsx')) src = src.replace(/ glint=\{GLINT\['S5-FlipCompare'\]\[0\]\}/, '');
+    if (process.env.PLAN_NEG === 'glint_unknown' && file.endsWith('text.tsx')) src = src.replace("GLINT['MG33-QuoteCard']", "GLINT['MG99-Fake']");
+    const re = /<(Glass|Card|Face|Panel)\b/g; let m;
+    while ((m = re.exec(src))) {
+      let i = m.index + m[0].length, dep = 0; for (; i < src.length; i++) { const ch = src[i]; if (ch === '{') dep++; else if (ch === '}') dep--; else if (ch === '>' && dep === 0 && src[i - 1] !== '=') break; }
+      const tag = src.slice(m.index, i), gm = tag.match(/\sgold=\{([^]*?)\}(?=\s|$|\/)/);
+      if (!gm || /^\s*0\s*$/.test(gm[1])) continue;
+      nTag++;
+      const line = src.slice(0, m.index).split('\n').length;
+      if (!/\sglint=\{/.test(tag)) fail('GLINT', `${file}:${line} <${m[1]}> 有重点态 gold 但没传扫光触发帧 glint（进入重点态的组件帧，登记在 src/plan/glint.ts GOLD_FN）`);
+      for (const r of tag.matchAll(/GLINT\['([^']+)'\]/g)) if (!GLINT[r[1]]) fail('GLINT', `${file}:${line} 引用了没登记的 GLINT['${r[1]}']`);
+    }
+  }
+  for (const [id, os] of Object.entries(GLINT)) os.forEach((o, k) => { if (o < 0 || o > 9000) fail('GLINT', `${id} 第 ${k + 1} 张重点卡算不出进入重点态的帧（${o}）`); });
+  let nShot = 0, nSweep = 0;
+  for (const fm of [...FILMS, ...EPISODES]) fm.shots.forEach((s, i) => {
+    const id = s.comp ?? s.plan.id, cs = GOLD_FN[id]; if (!cs) return;
+    const win = glintWindow(s.trim ?? 0, shotLen(s), s.hold?.len ?? 0, s.inTrans?.len ?? 0, fm.shots[i + 1]?.inTrans?.len ?? 0); nShot++;
+    cs.forEach((c, k) => { const r = glintCheck(c, GLINT[id][k], win); if (!r.need) return;
+      if (!r.ok) fail(fm.name, `第 ${i} 镜 ${id} 第 ${k + 1} 张重点卡在本镜第 ${r.seen} 帧（组件帧）进入重点态，但扫光触发帧 ${GLINT[id][k]} → ${r.at} 放不进可见窗口 ${win.first}–${win.last}（至少 ${GLINT_RULE.minLen} 帧，且触发时卡片在重点态）`);
+      else nSweep++; });
+  });
+  console.log(`✓ 重点卡扫光：源码 ${nTag} 处重点态卡片都传了触发帧；${Object.keys(GLINT).length} 个组件的进入重点态帧都算得出；样片 / 口播期 ${nShot} 个重点卡镜头共 ${nSweep} 次扫光都落在可见窗口里（${GLINT_RULE.minLen}–${GLINT_RULE.len} 帧，不配音效）`);
+}
+// 25 图片素材无文字（src/plan/art.ts，t190u）：public/art 每个文件都登记且 hasText: false；组件引用的图片都已登记；每期下载的图片素材也要标 hasText: false
+{
+  const dirOf = {}; for (const d of ['public/art', 'public']) for (const f of fs.readdirSync(d)) if (IMG_EXT.test(f) && fs.statSync(`${d}/${f}`).isFile()) dirOf[f] = d;
+  const files = Object.keys(dirOf);
+  for (const f of files) { const a = ART[f]; if (!a) fail('ART', `${dirOf[f]}/${f} 没登记（src/plan/art.ts，看过整张图后标 hasText）`); else if (a.hasText !== false) fail('ART', `${dirOf[f]}/${f} 自带数字或文字（hasText 不是 false）：画面上的数字 / 文字必须由组件按文案排字，换图或修图`); }
+  for (const f of Object.keys(ART)) if (!files.includes(f)) fail('ART', `src/plan/art.ts 登记的 ${f} 在 public/art、public 里不存在`);
+  const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
+  const used = new Set();
+  for (const file of walk('src')) { const src = fs.readFileSync(file, 'utf8'); for (const m of src.matchAll(/['"`](?:art\/)?([\w-]+\.(?:jpe?g|png|webp))['"`]/g)) used.add(m[1]); }
+  for (const u of used) if (!ART[u]) fail('ART', `组件引用的图片 ${u} 没在 src/plan/art.ts 登记（hasText: false）`);
+  let nDl = 0;
+  for (const ep of EPISODES) { const mf = `public/video/ep/${epKey(ep.name)}/manifest.json`; if (!fs.existsSync(mf)) continue;
+    for (const [t, v] of Object.entries(JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {})) if (IMG_EXT.test(v.out ?? v.file ?? '')) { nDl++; if (v.hasText !== false) fail(ep.name, `下载的图片素材 ${t} 没标 hasText: false（图片不得自带数字或文字）`); } }
+  console.log(`✓ 图片素材：public/art + public 内置 ${files.length} 张都登记且 hasText: false，组件引用 ${used.size} 张都已登记${nDl ? `，本期下载图片 ${nDl} 张都无文字` : ''}`);
 }
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');

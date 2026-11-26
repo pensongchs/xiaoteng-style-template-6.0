@@ -41,7 +41,7 @@ export const planClear = (shots: Shot[], st: number[], actions: number[], kws: s
     lo = Math.max(lo, CLEAR.notBefore);
     const cuts = actions.filter((f) => f > lo - CLEAR.actionPad && f < hi + CLEAR.actionPad).sort((x, y) => x - y);
     let a = lo;
-    for (const c of [...cuts, hi + CLEAR.actionPad]) { const b = Math.min(hi, c - CLEAR.actionPad); if (b - a >= CLEAR.len[0]) cand.push({i, a, b}); a = Math.max(a, c + CLEAR.actionPad); }
+    for (const c of [...cuts, hi + CLEAR.actionPad]) { const b = Math.min(hi, c - CLEAR.actionPad - 1); if (b - a >= CLEAR.len[0]) cand.push({i, a, b}); a = Math.max(a, c + CLEAR.actionPad + 1); }
   });
   // 把正片平均分成 want 段，每段里挑最长的空档，再保证间隔
   const out: (ClearWin | undefined)[] = shots.map(() => undefined), picked: {i: number; at: number; len: number}[] = [];

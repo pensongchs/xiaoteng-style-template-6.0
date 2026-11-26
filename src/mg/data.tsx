@@ -7,6 +7,7 @@ import {C, F, GOLD_TEXT, ICE_TEXT} from '../theme';
 import {Card, Chip, Pic, cl, prog, rise} from './kit';
 import {RINGS} from '../plan/textfit';
 import {CALC, MG17, MG18, MG19, MG20, MG21, MG22, MG23, MG24, RANK, TREND} from '../plan/mg';
+import {GLINT} from '../plan/glint';
 
 const TEAL_TEXT = 'linear-gradient(180deg,#E6FFF9 0%,#8EE6D5 50%,#2E9C89 100%)';
 const EMBER_TEXT = 'linear-gradient(180deg,#FFF0E4 0%,#FFB27F 45%,#D86A2C 100%)';
@@ -95,7 +96,7 @@ export const MgMortgageCalc: React.FC = () => {
     <div style={{position: 'absolute', left: CALC.rx - CALC.rw / 2, top: CALC.cy - CALC.h / 2, width: CALC.rw, height: CALC.h, perspective: 1200, opacity: prog(f, 30, 10, 'soft')}}>
       <div style={{position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateX(${180 * fl}deg)`}}>
         <div style={{position: 'absolute', inset: 0, backfaceVisibility: 'hidden'}}><Card x={0} y={0} w={CALC.rw} h={CALC.h} tone="deep"><div style={{position: 'absolute', inset: 0, display: 'grid', placeItems: 'center'}}><GradText size={96} font={F.head}>?</GradText></div></Card></div>
-        <div style={{position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateX(180deg)'}}><Card x={0} y={0} w={CALC.rw} h={CALC.h} tone="gold" gold={1}>
+        <div style={{position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateX(180deg)'}}><Card x={0} y={0} w={CALC.rw} h={CALC.h} tone="gold" gold={1} glint={GLINT['MG20-MortgageCalc'][0]}>
           <Pic src="mortgage.jpg" x={0} y={0} w={CALC.rw} h={CALC.h} r={0} style={{opacity: .28}} fade={false} />
           <Txt size={28} color={C.gold} style={{position: 'absolute', left: 28, top: 28}}>月供</Txt>
           <div style={{position: 'absolute', left: 26, top: 80, display: 'flex', alignItems: 'baseline', gap: 6}}><GradText size={78} grad={GOLD_TEXT}>{n.toLocaleString('en-US')}</GradText><Txt size={26} color={C.gold}>元</Txt></div>

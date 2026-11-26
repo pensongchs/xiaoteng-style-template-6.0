@@ -8,6 +8,7 @@ import {track, type Plan} from '../lib/motion';
 import {C, F, GOLD_TEXT} from '../theme';
 import {Card, Chip, Pic, prog, rise} from './kit';
 import {MG31, MG32, MG33} from '../plan/mg';
+import {GLINT} from '../plan/glint';
 
 /* 31 划掉与划重点 */
 /** 内容参数：划掉的旧说法、高亮的新说法（只换文字） */
@@ -53,7 +54,7 @@ export const MgQuoteCard: React.FC<{plan?: Plan; words?: string[]; cueAt?: numbe
   const ct = cueAt?.[words.length] ?? 999;
   const f = useCurrentFrame(), e = track(f, plan.opacity.card), line = prog(f, 30, 30, 'soft');
   return <Stage plan={plan} bg="dusk">
-    <Card x={360} y={350} w={1200} h={380} tone="gold" gold={line} style={rise(e)}>
+    <Card x={360} y={350} w={1200} h={380} tone="gold" gold={line} glint={GLINT['MG33-QuoteCard'][0]} style={rise(e)}>
       <Txt size={160} font={F.head} color={C.gold} style={{position: 'absolute', left: 50, top: -10, opacity: .35}}>“</Txt>
       <div style={{position: 'absolute', left: 0, right: 0, top: 96, textAlign: 'center'}}>
         {words.map((w, i) => <div key={w} style={{display: 'inline-block', margin: '0 18px', ...rise(prog(f, cueAt?.[i] ?? 14 + i * 12, 18, 'soft'), 16)}}><GradText size={86} font={F.head} grad={i ? GOLD_TEXT : undefined} style={{letterSpacing: 4}}>{w}</GradText></div>)}

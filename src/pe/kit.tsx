@@ -10,9 +10,9 @@ export const TEAL_TEXT = 'linear-gradient(180deg,#E6FFF9 0%,#8EE6D5 50%,#2E9C89 
 export const WINE_TEXT = 'linear-gradient(180deg,#FBE0E6 0%,#E07A8E 50%,#9C3550 100%)';
 export {GOLD_TEXT, ICE_TEXT};
 /** 房产元素主卡：固定 BOX，左上角标题；children 用卡内坐标（0..1200 × 0..640） */
-export const Panel: React.FC<{plan: Plan; en: string; cn: string; tone?: Tone; color?: string; gold?: number; children: React.ReactNode}> = ({plan, en, cn, tone = 'navy', color = C.gold, gold, children}) => {
+export const Panel: React.FC<{plan: Plan; en: string; cn: string; tone?: Tone; color?: string; gold?: number; glint?: number; children: React.ReactNode}> = ({plan, en, cn, tone = 'navy', color = C.gold, gold, glint, children}) => {
   const f = useCurrentFrame(), e = track(f, plan.opacity.card);
-  return <Card x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} tone={tone} gold={gold} style={rise(e)}>
+  return <Card x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} tone={tone} gold={gold} glint={glint} style={rise(e)}>
     <Kicker en={en} cn={cn} color={color} style={{position: 'absolute', left: 48, top: 40}} />
     {children}
   </Card>;

@@ -544,3 +544,12 @@
 3. **光效**（`src/plan/glow.ts`、`src/lib/glow.tsx`）：地图核心区呼吸光晕 / 扫光 / 描边流光 / 落点光圈；重点卡扫光 + 描边流光 + 外缘辉光；结论卡极淡光斑；图片框极淡扫光；统一强度上限 .38，只用金 / 冰蓝。
 4. **反例**：plan-neg 新增 21 条（clear_too_long / clear_early / clear_on_action / clear_not_aerial / clear_pin_subzone / clear_pin_label / clear_none / clear_unreviewed / clear_luma；move_repeat / move_kind_mismatch / move_len / move_ease / move_jump / move_velocity / shotmove_over / shotmove_repeat / photo_list；glow_alpha / glow_color / glow_period）。
 5. **验证**（口播期 t173u 验证工程，只出关键帧）：清晰窗 2 段（新房 / 远郊）；另 4 条航拍的清晰版里有旗帜 / 圆顶 / 外文招牌，标 `clearReviewed: false` 不用，所以中段约 51s 没有清晰窗——以后搜素材时要优先挑「清晰版也干净」的航拍。预览图在 `动效独立测试/previews/6.0.3预览/`。
+
+### 19.1 v6.0.3-preview 第二轮（老板 t190u「可以，我都同意」）
+
+1. **光效加一档**：单层上限 .38 → .50（检查上限 .52）；地图核心区光晕 .26–.46、扫光 .40、描边流光 .50；重点卡扫光 .34、描边流光 .42、外缘辉光 .30（30px，随 gold 满强度）；图片框扫光 .14；呼吸光晕 .14–.32；落点光圈 .42；粒子 .30；镜头光斑 .16。仍只用金 / 冰蓝，不进字幕区。
+2. **重点卡扫光改为进入重点态时触发一次**（`src/plan/glint.ts`：`GOLD_FN` / `GLINT` / `glintWindow` / `glintAt` / `glintCheck`；`Glass` 的 `glint` 参数；`Chain` 的 `GlintWin` 给每镜可见窗口）。短镜头提前到镜头开头或压缩长度（18–30 帧），保证每镜一次；不配音效；扫光帧算进清晰航拍窗要避开的动作帧（顺手修了 `planClear` 动作帧边界差 1 帧的问题）。plan:check 24。
+3. **图片素材无文字**（`src/plan/art.ts` 的 `ART`，plan:check 25）：内置图逐张登记 `hasText: false`；户型图换成 `tools/gen_floorplan.py` 生成的黑金蓝线稿；`mortgage.jpg`、`hidden_costs.jpg` 局部景深虚化去掉数字 / 字迹 / 钞票样纹样；每期下载的图片素材同样要标 `hasText: false`。
+4. **反例**：新增 glint_late / glint_never / glint_src_missing / glint_unknown / art_has_text / art_unregistered 共 6 条。
+5. **动态小样**（t173u，只渲染片段，不出整片）：`动效独立测试/previews/6.0.3预览/v2_动态小样_推入拉出+重点卡扫光+清晰航拍_8s.mp4`（H.264 20Mbps + AAC 320k，人声 + 音效）：755–844 帧 文字卡→照片卡 push.pull ＋ 1150–1214 帧 价差卡翻面进入重点态扫光（新户型图）＋ 478–562 帧 清晰航拍虚→实→虚。
+

@@ -6,6 +6,7 @@ import {Glass, Kicker, GradText, Txt, En} from '../lib/ui';
 import {prog, track} from '../lib/motion';
 import {S5, S5_CARD, S5_FLIP} from '../plan/plans';
 import {C, F, GOLD_TEXT, ICE_TEXT} from '../theme';
+import {GLINT} from '../plan/glint';
 
 /** 翻转对比：两面都是「图片 + 数字」。正面实景客厅 + 建筑面积，背面户型图（套内高亮）+ 套内面积。 */
 /** 内容参数：正反面的大字、单位、说明（只换文字）；bar=null 时不画得房率条 */
@@ -34,7 +35,7 @@ export const S5FlipCompare: React.FC<{front?: FlipFace; back?: FlipFace; enFront
           <Txt size={34} color={C.mute} style={{position: 'absolute', left: IW + 20, top: 300}}>{front.label}</Txt>
           <En size={15} style={{position: 'absolute', left: IW + 22, top: 352}}>{enFront}</En>
         </Glass></div>
-        <div style={{...face, transform: 'rotateY(180deg)'}}><Glass w={w} h={h} r={32} tone="gold" gold={1}>
+        <div style={{...face, transform: 'rotateY(180deg)'}}><Glass w={w} h={h} r={32} tone="gold" gold={1} glint={GLINT['S5-FlipCompare'][0]}>
           <div style={{position: 'absolute', left: 28, top: 28, width: IW - 40, height: h - 56, borderRadius: 18, overflow: 'hidden', background: '#0E1626'}}>
             <Img src={staticFile('art/floorplan.png')} style={{width: '100%', height: '100%', objectFit: 'cover', opacity: .9}} />
             <div style={{position: 'absolute', inset: 0, background: `linear-gradient(0deg, rgba(226,194,133,${.18 * bar}), rgba(226,194,133,0))`}} />

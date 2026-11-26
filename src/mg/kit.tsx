@@ -11,8 +11,8 @@ export const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const rise = (p: number, dy = 30): React.CSSProperties => ({opacity: p, transform: `translateY(${(1 - p) * dy}px)`});
 export const At: React.FC<{x: number; y: number; children: React.ReactNode; style?: React.CSSProperties}> = ({x, y, children, style}) =>
   <div style={{position: 'absolute', left: x, top: y, ...style}}>{children}</div>;
-export const Card: React.FC<{x: number; y: number; w: number; h: number; tone?: Tone; gold?: number; r?: number; style?: React.CSSProperties; children?: React.ReactNode}> = ({x, y, w, h, tone, gold, r, style, children}) =>
-  <div style={{position: 'absolute', left: x, top: y, width: w, height: h, ...style}}><Glass w={w} h={h} tone={tone} gold={gold} r={r}>{children}</Glass></div>;
+export const Card: React.FC<{x: number; y: number; w: number; h: number; tone?: Tone; gold?: number; glint?: number; r?: number; style?: React.CSSProperties; children?: React.ReactNode}> = ({x, y, w, h, tone, gold, glint, r, style, children}) =>
+  <div style={{position: 'absolute', left: x, top: y, width: w, height: h, ...style}}><Glass w={w} h={h} tone={tone} gold={gold} glint={glint} r={r}>{children}</Glass></div>;
 export const Pic: React.FC<{src: string; x: number; y: number; w: number; h: number; r?: number; style?: React.CSSProperties; fade?: boolean}> = ({src, x, y, w, h, r = 16, style, fade = true}) =>
   <div style={{position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: r, overflow: 'hidden', ...style}}>
     <Img src={staticFile(`art/${src}`)} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'saturate(.88) contrast(1.04)'}} />

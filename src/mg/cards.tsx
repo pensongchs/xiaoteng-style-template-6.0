@@ -6,6 +6,7 @@ import {track} from '../lib/motion';
 import {C, F, GOLD_TEXT, ICE_TEXT, type Tone} from '../theme';
 import {Card, Chip, Pic, cl, prog, rise} from './kit';
 import {DRAWER, FLIP_SEQ, FOLD, FS, MG12, MG13, MG14, MG15, MG16, SPLIT, STACK} from '../plan/mg';
+import {GLINT} from '../plan/glint';
 
 /* 12 按序翻牌：顺序 / 方向来自 FLIP_SEQ（plan:check 检查） */
 const FS_BACK = [
@@ -30,7 +31,7 @@ export const MgFlipSequence: React.FC = () => {
             <Txt size={76} style={{position: 'absolute', left: 26, top: 70, letterSpacing: 4}}>{FLIP_SEQ.cards[i]}</Txt>
             <div style={{position: 'absolute', left: 0, right: 0, bottom: 56, textAlign: 'center'}}><GradText size={120} font={F.head}>?</GradText></div>
           </Glass></div>
-          <div style={{...face, transform: `rotate${FLIP_SEQ.axis}(180deg)`}}><Glass w={FS.w} h={FS.h} tone={b.tone} gold={done}>
+          <div style={{...face, transform: `rotate${FLIP_SEQ.axis}(180deg)`}}><Glass w={FS.w} h={FS.h} tone={b.tone} gold={done} glint={GLINT['MG12-FlipSequence'][FLIP_SEQ.steps.indexOf(st)]}>
             <Pic src={b.img} x={20} y={20} w={FS.w - 40} h={210} r={16} />
             <Txt size={30} color={C.mute} style={{position: 'absolute', left: 26, top: 252}}>{FLIP_SEQ.cards[i]}</Txt>
             <Txt size={50} style={{position: 'absolute', left: 24, top: 296}}>{b.v}</Txt>
@@ -57,7 +58,7 @@ export const MgCardStack: React.FC = () => {
       const x = sx + (STACK.slots[i] - sx) * p, y = sy + (STACK.cy - sy) * p;
       return <div key={i} style={{position: 'absolute', left: x - STACK.w / 2, top: y - STACK.h / 2, zIndex: 10 - i + (p > 0 ? 20 : 0), opacity: e,
         transform: `rotate(${rot * (1 - p)}deg) translateY(${-30 * Math.sin(Math.PI * p)}px)`}}>
-        <Glass w={STACK.w} h={STACK.h} tone={d.tone} r={22} gold={i === 0 ? prog(f, 100, 14, 'soft') : 0}>
+        <Glass w={STACK.w} h={STACK.h} tone={d.tone} r={22} gold={i === 0 ? prog(f, 100, 14, 'soft') : 0} glint={GLINT['MG13-CardStack'][0]}>
           <Pic src={d.img} x={16} y={16} w={STACK.w - 32} h={150} r={14} />
           <Txt size={24} color={C.mute} style={{position: 'absolute', left: 20, top: 180}}>{d.name}</Txt>
           <div style={{position: 'absolute', right: 20, top: 172}}><GradText size={44} grad={i === 0 ? GOLD_TEXT : ICE_TEXT}>{d.p}</GradText></div>
@@ -81,7 +82,7 @@ export const MgDrawer: React.FC = () => {
         </Glass>
       </div>
     </div>
-    <Card x={DRAWER.x} y={DRAWER.y} w={DRAWER.w} h={DRAWER.h} tone="gold" gold={.7} style={rise(e)}>
+    <Card x={DRAWER.x} y={DRAWER.y} w={DRAWER.w} h={DRAWER.h} tone="gold" gold={.7} glint={GLINT['MG14-Drawer'][0]} style={rise(e)}>
       <Pic src="clean_complex.jpg" x={20} y={20} w={320} h={DRAWER.h - 40} r={18} />
       <Kicker en="LISTING" cn="房源" color={C.gold} style={{position: 'absolute', left: 376, top: 44}} />
       <Txt size={48} style={{position: 'absolute', left: 374, top: 92}}>滨江二期 · 3 室</Txt>
@@ -129,7 +130,7 @@ export const MgCardSplit: React.FC = () => {
   const f = useCurrentFrame(), e = track(f, MG16.opacity.card);
   const p = prog(f, SPLIT.at, SPLIT.dur, 'push');
   return <Stage plan={MG16} bg="night">
-    {p < 1 && <Card x={700} y={370} w={520} h={340} tone="gold" gold={1} style={{opacity: e * (1 - p), transform: `scale(${1 - .2 * p})`}}>
+    {p < 1 && <Card x={700} y={370} w={520} h={340} tone="gold" gold={1} glint={GLINT['MG16-CardSplit'][0]} style={{opacity: e * (1 - p), transform: `scale(${1 - .2 * p})`}}>
       <Pic src="downpayment.jpg" x={20} y={20} w={480} h={170} r={16} />
       <Txt size={30} color={C.mute} style={{position: 'absolute', left: 30, top: 214}}>总价</Txt>
       <div style={{position: 'absolute', left: 28, top: 250, display: 'flex', alignItems: 'baseline', gap: 8}}><GradText size={72} grad={GOLD_TEXT}>320</GradText><Txt size={32} color={C.gold}>万</Txt></div>
