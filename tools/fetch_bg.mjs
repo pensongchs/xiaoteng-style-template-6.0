@@ -25,7 +25,12 @@ import {EPISODES} from '../src/plan/episodes.ts';
 import {BG_RULES, BG_TAGS, SEARCH_GUIDE, BG_BLUR, BG_EQ, epKey} from '../src/plan/bgmap.ts';
 import {OUTRO_ID} from '../src/plan/outro.ts';
 
-const [ep, flag] = process.argv.slice(2), REUSE = process.argv.includes('--reuse-raw');
+const [ep, flag] = process.argv.slice(2), REUSE = process.argv.includes('--reuse-raw'), CLEAR_ONLY = process.argv.includes('--clear-only');
+/** v6.0.3 清晰版：航拍标签同时出一条不虚化的 <tag>.clear.mp4（同一段、同一速度、同一调色 BG_EQ，只去掉 gblur），给清晰航拍穿插窗用（src/plan/clear.ts）。
+ *  清晰版会露出虚化藏住的细节：必须看过清晰版再在 picks 里标 clearReviewed: true（无外国人 / 人民币 / 国徽国旗 / 宗教建筑 / 外文招牌），plan:check 21 校验。 */
+const clearVf = (slow) => `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,${BG_EQ}`;
+const makeClear = (t, rf, ss, slow) => { if (BG_TAGS[t]?.kind !== 'aerial') return undefined; const cf = `public/video/ep/${ep}/${t}.clear.mp4`;
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', clearVf(slow), '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', cf]); return cf; };
 const outroText = (f) => `收尾卡：${f.outro?.text ?? ''}`;
 const eps = Object.fromEntries([...FILMS.map((f) => [epKey(f.name), f.shots.map((s, i) => ({bg: s.bg, m: s.bgMatch, text: s.plan.id === OUTRO_ID ? outroText(f) : i ? f.log[i - 1].para : (s.plan.subs ?? []).map((x) => x.text).join(' ')}))]),
   ['Story-这套房值不值得买', STORY_BG.map((s) => ({bg: s.bg, text: (s.subs ?? s.plan.subs ?? []).map((x) => x.text).join(' ')}))],
@@ -46,6 +51,17 @@ if (flag === '--plan') process.exit(0);
 
 // 2. 搜索（先清掉本期旧素材，避免残留）
 const oldMf = fs.existsSync(`${out}/manifest.json`) ? JSON.parse(fs.readFileSync(`${out}/manifest.json`, 'utf8')).sources ?? {} : {};
+if (CLEAR_ONLY) {  // 只补清晰版（不动虚化版和 manifest 其它字段）：已下载原片 → <tag>.clear.mp4，picks 里的 clearReviewed 标注同步进 manifest
+  const mfAll = JSON.parse(fs.readFileSync(`${out}/manifest.json`, 'utf8'));
+  for (const [t, m] of Object.entries(mfAll.sources ?? {})) {
+    const rf = `${raw}/${t}.mp4`; if (!fs.existsSync(rf) || BG_TAGS[t]?.kind !== 'aerial' || !m.aerial) continue;
+    const dur = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', rf]).toString().trim();
+    const slow = Math.max(1, 12 / Math.min(m.origDur ?? dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
+    const cfx = `${out}/${t}.clear.mp4`; m.clearOut = fs.existsSync(cfx) && fs.statSync(cfx).mtimeMs > fs.statSync(rf).mtimeMs ? cfx : makeClear(t, rf, ss, slow);  // 已有且比原片新就不重编码
+    m.clearReviewed = plan.picks[t]?.clearReviewed ?? m.clearReviewed ?? false; if (plan.picks[t]?.clearNote) m.clearNote = plan.picks[t].clearNote; console.log(`✓ ${t} 清晰版 → ${m.clearOut}${m.clearReviewed ? '' : m.clearNote ? `（不做清晰窗：${m.clearNote}）` : '（⚠ 还没看过清晰画面，标 picks.' + t + '.clearReviewed）'}`);
+  }
+  fs.writeFileSync(`${out}/manifest.json`, JSON.stringify(mfAll, null, 1)); execFileSync('node', ['tools/bg_luma.mjs', ep], {stdio: 'inherit'}); process.exit(0);
+}
 for (const d of REUSE ? [] : [raw, out]) { fs.rmSync(d, {recursive: true, force: true}); fs.mkdirSync(d, {recursive: true}); }
 if (REUSE) for (const f of fs.readdirSync(out)) if (f.endsWith('.mp4') && !tags.includes(f.replace(/\.mp4$/, ''))) fs.rmSync(`${out}/${f}`);
 const PX = process.env.PEXELS_API_KEY, PB = process.env.PIXABAY_API_KEY, usedIds = new Set();
@@ -80,7 +96,8 @@ for (const t of tags) {
     const slow = Math.max(1, 12 / Math.min(oldMf[t].origDur ?? dur, 24)).toFixed(2), ss = dur >= 20 ? 4 : dur >= 15 ? 2 : 0;
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
-    usedIds.add(`${oldMf[t].provider}:${oldMf[t].id}`); manifest[t] = {...oldMf[t], ...(p ?? {}), file: undefined, out: of, blurSigma: BG_BLUR.sigma}; console.log(`✓ ${t} ← 复用已下载原片 ${oldMf[t].provider}#${oldMf[t].id}`); continue;
+    const cf = oldMf[t].aerial !== false ? makeClear(t, rf, ss, slow) : undefined;
+    usedIds.add(`${oldMf[t].provider}:${oldMf[t].id}`); manifest[t] = {...oldMf[t], ...(p ?? {}), file: undefined, out: of, blurSigma: BG_BLUR.sigma, ...(cf ? {clearOut: cf, clearReviewed: p?.clearReviewed ?? oldMf[t].clearReviewed ?? false} : {})}; console.log(`✓ ${t} ← 复用已下载原片 ${oldMf[t].provider}#${oldMf[t].id}`); continue;
   }
   for (const q of p ? [] : plan.tags[t].queries) { p = PX ? await searchPexels(q) : PB ? await searchPixabay(q) : undefined; if (p) break; }
   if (!p) { console.error(`✗ ${t}：没有 API key 也没有 picks。请按 bg_plan.json 里的 queries 网页搜索 Pexels / Pixabay，填 picks.${t} = {provider, id, title, author, url} 后重跑`); process.exitCode = 1; continue; }
@@ -98,7 +115,8 @@ for (const t of tags) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', rf, '-t', '12', '-an', '-vf', `setpts=${slow}*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,gblur=sigma=${BG_BLUR.sigma},${BG_EQ}`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', of]);
   if (p.reviewed === false) console.warn(`⚠ ${t}：API 自动选中，还没人工看画面标注 people / eastAsian / aerial / foreignSigns / has_rmb / has_national_emblem_or_flag / religiousBuildings，plan:check 会报错；看过后把标注填进 picks 再跑`);
-  manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of, blurSigma: BG_BLUR.sigma};
+  const cf = p.aerial !== false ? makeClear(t, rf, ss, slow) : undefined;
+  manifest[t] = {...p, file: undefined, origRes: `${w}×${h}`, origDur: +dur.toFixed(1), out: of, blurSigma: BG_BLUR.sigma, ...(cf ? {clearOut: cf, clearReviewed: p.clearReviewed ?? false} : {})};
   console.log(`✓ ${t} ← ${p.provider}#${p.id}「${p.title ?? ''}」${p.author ?? ''} ${w}×${h} ${dur.toFixed(1)}s`);
 }
 if (process.exitCode) { console.error(`✗ 有素材没处理好，旧 manifest 保持不动（改好 picks 再跑）`); process.exit(1); }

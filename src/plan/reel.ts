@@ -8,7 +8,9 @@ export type TransKind = 'expand' | 'cross' | 'gather' | 'pan' | 'fade';
 export type Trans = {kind: TransKind; len: number; at?: {x: number; y: number; w?: number; h?: number}};
 /** trim：从这一镜的第 trim 帧开始用（衔接时关键元素已在画面里，不会接进一个空镜） */
 /** dur：按音频时间码定的镜头长度（覆盖组件时长）；hold：在组件第 at 帧定格 len 帧（片头对齐首句用） */
-export type Shot = {plan: Plan; inTrans?: Trans; trim?: number; comp?: string; props?: Record<string, unknown>; subs?: Plan['subs']; bg?: import('./bgmap.ts').Theme; bgSrc?: string; bgMatch?: import('./bgmap.ts').BgMatch; dur?: number; hold?: {at: number; len: number}; badge?: {n: number; of: number; cn: string}};
+export type Shot = {plan: Plan; inTrans?: Trans; trim?: number; comp?: string; props?: Record<string, unknown>; subs?: Plan['subs']; bg?: import('./bgmap.ts').Theme; bgSrc?: string; bgMatch?: import('./bgmap.ts').BgMatch; dur?: number; hold?: {at: number; len: number}; badge?: {n: number; of: number; cn: string};
+  /** v6.0.3：move = 进场过渡的运镜预设（camfx.ts MOVES）；shotMove = 镜头内整镜运镜（SHOT_MOVES）；clear = 清晰航拍穿插窗（clear.ts） */
+  move?: import('./camfx.ts').MoveId; shotMove?: import('./camfx.ts').ShotMoveId; clear?: import('./clear.ts').ClearWin};
 /** 组件已经播完/定格时的单向慢推（运镜语法：静止后只允许单方向漂移）：每帧放大 DRIFT_RATE，背景视频照常播放 */
 export const DRIFT_RATE = .00018;
 export const shotLen = (s: Shot) => s.dur ?? s.plan.duration - (s.trim ?? 0);

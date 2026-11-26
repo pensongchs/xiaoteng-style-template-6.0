@@ -17,10 +17,14 @@ for (const [t, x] of Object.entries(m.sources ?? {})) {
   const f = fs.existsSync(x.out ?? '') ? x.out : `${dir}/${t}.mp4`;
   if (!fs.existsSync(f)) { console.error(`✗ ${t}：${f} 不存在`); process.exitCode = 1; continue; }
   x.luma = lumaOf(f); out[t] = x.luma; console.log(`✓ ${t.padEnd(9)} 亮度 ${x.luma}`);
+  // v6.0.3：清晰版亮度（清晰窗要和虚化段亮度一致，plan:check 21 查 |lumaClear / luma − 1| ≤ CLEAR.lumaTol）
+  if (x.clearOut && fs.existsSync(x.clearOut)) { x.lumaClear = lumaOf(x.clearOut); out[`${t}.clear`] = x.lumaClear; console.log(`  ${t.padEnd(9)} 清晰版亮度 ${x.lumaClear}`); }
 }
 m.lumaRule = '成品背景每秒 1 帧、64×36 灰度平均（0–255）';
 fs.writeFileSync(mf, JSON.stringify(m, null, 1));
 fs.mkdirSync('src/plan/ep', {recursive: true});
 const ts = `src/plan/ep/${ep}.bg.ts`;
-fs.writeFileSync(ts, `/** 本期背景素材实测亮度（0–255），由 tools/bg_luma.mjs 从 ${mf} 生成，勿手改 */\nexport const BG_LUMA: Record<string, number> = ${JSON.stringify(out, null, 1)};\n`);
+const ok = Object.entries(m.sources ?? {}).filter(([, x]) => x.clearReviewed === true && x.clearOut).map(([t]) => t);
+fs.writeFileSync(ts, `/** 本期背景素材实测亮度（0–255），由 tools/bg_luma.mjs 从 ${mf} 生成，勿手改 */\nexport const BG_LUMA: Record<string, number> = ${JSON.stringify(out, null, 1)};\n` +
+  `/** v6.0.3：看过清晰版（clearReviewed）、可做清晰航拍窗的素材；本期计划写 clearOk: CLEAR_OK */\nexport const CLEAR_OK: string[] = ${JSON.stringify(ok)};\n`);
 console.log(`→ ${mf} luma；→ ${ts}（本期计划写 bgLuma: BG_LUMA）`);

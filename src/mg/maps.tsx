@@ -6,6 +6,7 @@ import {Chip, FlowLine, Label, MapBase, MapSvg, Pulse, Tick, cl, pointAt, prog, 
 import {DIST, HOME, MG25, MG26, MG27, MG28, MG29, MG30, OFFICE, SCHOOL} from '../plan/mg';
 import {NODES, POI_PTS, R as ROUTE, STATIONS, SAT_BRIDGES} from '../plan/geo';
 import {BridgeGlow} from './kit';
+import {MapCoreGlow} from '../lib/glow';
 import type {Plan} from '../lib/motion';
 
 /** 地图镜头外框：四周压暗 + 右下角影像来源 */
@@ -84,6 +85,8 @@ export const MgDistrictHighlight: React.FC<{hiLabel?: string; names?: string[]; 
           {isH && <path d={d} pathLength={1} fill="none" stroke={C.goldHi} strokeWidth={16} strokeOpacity={.35 * hi} filter="url(#mgGlow)" />}
           {isH && <path d={d} pathLength={1} fill="none" stroke="#FFF" strokeWidth={3} strokeDasharray=".06 .94" strokeDashoffset={-(f / 90)} opacity={hi} />}
         </g>; })}
+      {/* v6.0.3 核心区域光效：锁定后呼吸光晕 + 落点光圈 + 区域扫光 + 描边流光 */}
+      {AREAS.filter((a) => a.n === '滨江').map((a) => <MapCoreGlow key="core" id="mg27core" pts={a.pts} at={36} on={hi} />)}
     </MapSvg>
     {AREAS.map((a, i) => { const [x, y] = ctr(a.pts); const isH = a.n === '滨江'; return <Label key={a.n} x={x} y={y - 24} anchor="c" text={isH ? hiLabel : names?.[i] ?? a.n} color={isH ? C.goldHi : C.ice} size={isH ? 22 : 24} p={prog(f, 10 + i * 8, 14, 'soft') * (isH ? 1 : 1 - .5 * hi)} />; })}
     {sub && AREAS.filter((a) => a.n === '滨江').map((a) => { const [x, y] = ctr(a.pts); return <Label key="sub" x={x} y={y + 22} anchor="c" text={sub} color={C.text} size={22} p={prog(f, cueAt?.[0] ?? 80, 14, 'soft')} />; })}
@@ -102,6 +105,7 @@ export const MgPOIPop: React.FC = () => {
         <Pulse x={p.x} y={p.y} color={p.c} r={10} on={prog(f, t + 10, 12, 'soft')} phase={i * 10} />
       </g>; })}
       <Pulse x={H[0]} y={H[1]} color={C.gold} r={14} on={1} />
+      <MapCoreGlow id="mg28core" pts={Array.from({length: 16}, (_, k) => [H[0] + 70 * Math.cos(k * Math.PI / 8), H[1] + 70 * Math.sin(k * Math.PI / 8)] as Pt)} at={30} on={prog(f, 30, 20, 'soft')} />
     </MapSvg>
     <Label x={H[0] + 330 * .72} y={H[1] + 330 * .72} text="2 km" color={C.gold} size={20} p={prog(f, 50, 12, 'soft')} />
     {POI.map((p, i) => <Label key={p.n} x={p.x + 24} y={p.y - 56} text={p.n} color={p.c} size={24} p={prog(f, 62 + i * 14, 12, 'soft')} />)}
@@ -117,6 +121,7 @@ export const MgSchoolZone: React.FC = () => {
     <MapSvg>
       <path d={d} fill={C.teal} fillOpacity={.16 * z} stroke={C.teal} strokeWidth={3} strokeDasharray="14 10" strokeDashoffset={-f * .6} opacity={z} />
       <path d={d} fill="none" stroke={C.teal} strokeWidth={14} strokeOpacity={.22 * z} filter="url(#mgGlow)" />
+      <MapCoreGlow id="mg29core" pts={ZONE} at={32} on={prog(f, 32, 18, 'soft')} />
       <line x1={SCHOOL.B.x} y1={SCHOOL.B.y} x2={SCHOOL.x} y2={SCHOOL.y} stroke="#FFF" strokeOpacity={.5 * prog(f, 74, 14, 'soft')} strokeWidth={2} strokeDasharray="6 8" />
       <Pulse x={SCHOOL.x} y={SCHOOL.y} color={C.goldHi} r={13} on={prog(f, 14, 14, 'soft')} />
       <Pulse x={SCHOOL.A.x} y={SCHOOL.A.y} color={C.teal} r={10} on={prog(f, 30, 12, 'soft')} />

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** v6.0.2 反例测试：每条新规则故意改坏一处，plan:check 必须不通过并报出对应原因（需要口播期的用例在没有口播期的工程里跳过）。
+/** v6.0.2 / v6.0.3 反例测试：每条新规则故意改坏一处，plan:check 必须不通过并报出对应原因（需要口播期的用例在没有口播期的工程里跳过）。
  *  用法：node --no-warnings scripts/plan-neg.mjs   （在模板目录或任一期工程目录里跑） */
 import {spawnSync} from 'node:child_process';
 import {EPISODES} from '../src/plan/episodes.ts';
@@ -15,6 +15,15 @@ const CASES = [
   ['tagline_cta', /口号 BRAND.tagline/],
   ['outro_dark_lift', /收尾卡提亮 0.8 不在/], ['outro_dark_veil', /收尾卡遮罩 .* 太黑/], ['outro_dark_luma', /收尾卡亮度估算 .*要求/, true],
   ['bg_religious', /宗教建筑元素/, true], ['bg_religious_unlabeled', /缺标注 religiousBuildings/, true], ['lexicon_sentence', /太长，像某期文案原句/],
+  // v6.0.3 规则 21 清晰航拍穿插
+  ['clear_too_long', /清晰窗 150 帧，要求/, true], ['clear_early', /内不放清晰段/, true], ['clear_on_action', /压到组件 \/ 转场动作帧/, true], ['clear_not_aerial', /不是航拍/, true],
+  ['clear_pin_subzone', /出了安全区/, true], ['clear_pin_label', /定位标签「学区划片」不是从本段文案来的/, true], ['clear_none', /清晰航拍穿插 0 段/, true],
+  ['clear_unreviewed', /清晰版没看过/, true], ['clear_luma', /清晰版亮度 .* 不一致/, true],
+  // v6.0.3 规则 22 运镜预设
+  ['move_repeat', /和上一个衔接重复/], ['move_kind_mismatch', /不能用在 cross 转场/], ['move_len', /过渡 40 帧，要求/], ['move_ease', /缓动 linear ≠ 统一缓动/],
+  ['move_jump', /一帧变化过大/], ['move_velocity', /交接帧速度不连续/], ['shotmove_over', /整镜运镜 pushIn 幅度越界/], ['shotmove_repeat', /整镜运镜 .* 和上一镜重复/], ['photo_list', /图片卡组件名单和源码扫描不一致/],
+  // v6.0.3 规则 23 光效
+  ['glow_alpha', /光效 sweep 强度 0.6 超上限/], ['glow_color', /不在色板/], ['glow_period', /扫光每 30 帧一次/],
 ];
 let bad = 0, run = 0, skip = 0;
 for (const [c, re, needEp] of CASES) {

@@ -535,3 +535,12 @@
 8. **避开宗教建筑**（老板 t186u）：`SEARCH_GUIDE` 2b + 必填标注 `religiousBuildings: false`（`BG_REQUIRED_TAGS`），plan:check 第 12 项和 fetch_bg 都校验；fetch_bg 失败时不再覆盖旧 manifest，`--reuse-raw` 换了 pick 会重新下载、并把 picks 标注合并进 manifest。
 9. **组件词表通用化**（老板 t186u）：`LEXICON` 清掉某期文案短语，改为通用语义类别触发词（数量列举 / 时间节点政策 / 表象 vs 实质 / 两类对比 / 结构转变 / 价格比较 / 条件判断 / 区域板块 / 供需 / 利弊 / 衡量标准 / 安全线）+ 通用话题词；plan:check 20 限制触发词 ≤6 字；plan-neg 用 8 句模板没见过的房产句子测类别命中。`subkeys.ts` 词典同样去掉某期词，样片词移到标注为示例的 `DEMO_KEYWORDS`。
 
+## 十九、v6.0.3-preview（老板 t188u / t189u，本地分支 `v6.0.3-preview`，未推送、未打 tag，main 仍是 v6.0.2）
+
+目标：正片不再全程虚化背景、运镜更丰富顺滑、关键元素加光效；全部通用机制，规则在规划阶段由 plan:check 秒级检查（21 / 22 / 23），细则见 SKILL.md 第十六节。
+
+1. **清晰航拍穿插**（`src/plan/clear.ts` `planClear`、`src/lib/ClearPins.tsx`、`Stage` 的 `VideoBg clear`）：正片均分成段，每段在「航拍 + 清晰版已看过 + 非地图 / 结论 / 收尾镜」的镜头里找离转场和动作帧最远的空档，放 1.5–3s 清晰窗；12 帧焦点转移（虚→实→虚），MG 后退淡出，加取景框 + 定位点。素材：`fetch_bg.mjs <期名> --clear-only` 生成 `<tag>.clear.mp4`（不加 gblur，其它处理一致）并测 `lumaClear`；picks 必填 `clearReviewed` / `clearNote`；`bg_luma.mjs` 输出 `CLEAR_OK`。
+2. **运镜预设库**（`src/plan/camfx.ts`、`Chain` 分层变换）：7 个衔接预设（zoom.match / push.pull / z.dolly / gather.converge / pan.parallax / pan.swing / fade.soft）+ 5 个整镜运镜（pushIn / driftL / driftR / orbit / tiltIn）；统一缓动、交接帧速度连续、世界层 / 背景层 / 前景粒子分层视差。老的转场路径只在没有 `move` 的类别合集里保留。
+3. **光效**（`src/plan/glow.ts`、`src/lib/glow.tsx`）：地图核心区呼吸光晕 / 扫光 / 描边流光 / 落点光圈；重点卡扫光 + 描边流光 + 外缘辉光；结论卡极淡光斑；图片框极淡扫光；统一强度上限 .38，只用金 / 冰蓝。
+4. **反例**：plan-neg 新增 21 条（clear_too_long / clear_early / clear_on_action / clear_not_aerial / clear_pin_subzone / clear_pin_label / clear_none / clear_unreviewed / clear_luma；move_repeat / move_kind_mismatch / move_len / move_ease / move_jump / move_velocity / shotmove_over / shotmove_repeat / photo_list；glow_alpha / glow_color / glow_period）。
+5. **验证**（口播期 t173u 验证工程，只出关键帧）：清晰窗 2 段（新房 / 远郊）；另 4 条航拍的清晰版里有旗帜 / 圆顶 / 外文招牌，标 `clearReviewed: false` 不用，所以中段约 51s 没有清晰窗——以后搜素材时要优先挑「清晰版也干净」的航拍。预览图在 `动效独立测试/previews/6.0.3预览/`。

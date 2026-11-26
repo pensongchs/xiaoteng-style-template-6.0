@@ -25,6 +25,13 @@ import {OUTRO_ID} from '../src/plan/outro.ts';
 import {SFX_PEAK_TOL, peakFrames, crossingFrame, kwDuckDb, SFX_SOFT_DUCK} from '../src/plan/sfx.ts';
 import {BRAND} from '../src/brand.ts';
 import {phraseTexts} from '../src/plan/subkeys.ts';
+import {MOVES, MOVE_RULE, CAM_EASE, SHOT_MOVES, SHOT_RULE, shotMoveAt, sampleMove, pickMoves, PHOTO_COMPS} from '../src/plan/camfx.ts';
+import {CLEAR} from '../src/plan/clear.ts';
+import {GLOW, GLOW_RULE, GLOW_COLORS} from '../src/plan/glow.ts';
+import {typeOf, transSlots} from '../src/plan/compose.ts';
+import {epKey} from '../src/plan/bgmap.ts';
+import {C} from '../src/theme.ts';
+import {scanPhotoComps} from '../tools/photo_scan.mjs';
 const isOutro = (s) => s.plan.id === OUTRO_ID;
 // 反例注入（只给 scripts/plan-neg.mjs 用）：PLAN_NEG=<用例> 时先把一处数据改坏，再跑全部检查，必须报出对应错误
 if (process.env.PLAN_NEG) {
@@ -56,6 +63,26 @@ if (process.env.PLAN_NEG) {
     outro_dark_luma: () => { if (E?.bgLuma) { const o = E.shots[E.shots.length - 1]; E.bgLuma = {...E.bgLuma, [o.bg]: 8}; } },
     bg_religious: () => {}, bg_religious_unlabeled: () => {},
     lexicon_sentence: () => { LEXICON.push({re: /首付不够的时候要先看三个关键要点/, id: 'MG38'}); },
+    // v6.0.3 清晰航拍穿插 / 运镜预设 / 光效
+    clear_too_long: () => { const s = E?.shots.find((x) => x.clear); if (s) s.clear = {...s.clear, len: 150}; },
+    clear_early: () => { CLEAR.notBefore = 1200; },
+    clear_on_action: () => {}, clear_unreviewed: () => {}, clear_luma: () => {},
+    clear_not_aerial: () => { const s = E?.shots.find((x) => x.clear); if (s) BGT[s.bg] = {...BGT[s.bg], kind: 'street'}; },
+    clear_pin_subzone: () => { const s = E?.shots.find((x) => x.clear); if (s) s.clear = {...s.clear, pins: [{...s.clear.pins[0], y: 1000}]}; },
+    clear_pin_label: () => { const s = E?.shots.find((x) => x.clear); if (s) s.clear = {...s.clear, pins: [{...s.clear.pins[0], label: '学区划片'}]}; },
+    clear_none: () => { E?.shots.forEach((x) => { delete x.clear; }); },
+    move_repeat: () => { T.shots[2].move = T.shots[1].move; },
+    move_kind_mismatch: () => { const s = T.shots.find((x, i) => i && x.inTrans?.kind === 'cross'); s.move = 'pan.swing'; },
+    move_len: () => { const s = T.shots.find((x, i) => i && x.inTrans?.kind === 'cross'); s.inTrans = {...s.inTrans, len: 40}; },
+    move_ease: () => { MOVES['z.dolly'].ease = 'linear'; },
+    move_jump: () => { MOVE_RULE.maxStep.lnS = .01; },
+    move_velocity: () => { MOVE_RULE.vRatioMin = 1.01; },
+    shotmove_over: () => { SHOT_MOVES.pushIn.s = .12; },
+    shotmove_repeat: () => { const b = T.shots.filter((x, i) => i && !isOutro(x)); b[1].shotMove = b[0].shotMove; },
+    photo_list: () => { PHOTO_COMPS.push('MG99-Fake'); },
+    glow_alpha: () => { GLOW.sweep.alpha = .6; },
+    glow_color: () => { GLOW_COLORS.gold = '#FF3B30'; },
+    glow_period: () => { GLOW.sweep.every = 30; },
   }[process.env.PLAN_NEG];
   if (!NEG) { console.error(`未知反例 ${process.env.PLAN_NEG}`); process.exit(2); }
   NEG();
@@ -612,6 +639,99 @@ for (const ep of EPISODES) {
   }
   for (const [w, t] of scan) if (CTA_RE.test(t)) fail(w, `「${t}」含引导关注 / 互动词（${t.match(CTA_RE)[0]}），违规风险`);
   console.log(`✓ 引导词禁用：${scan.length} 处画面文字（钩子 / 收尾卡 / MG / 口号）无关注、点赞、收藏、转发、三连、私信、加微等`);
+}
+// ───────── v6.0.3（老板 t188u / t189u）：清晰航拍穿插 · 运镜预设 · 光效 —— 全部在分镜数据阶段秒级检查 ─────────
+// 21 清晰航拍穿插（src/plan/clear.ts）：频率 / 时长 / 位置（开头 10s 后、避开转场和组件动作帧、不在结论镜）/ 只用看过清晰版的航拍 / 清晰版亮度一致 / 定位点标签出自文案且不进字幕区
+for (const ep of EPISODES) {
+  const {st} = (() => { const st = []; let t = 0; ep.shots.forEach((s, i) => { if (i) t -= s.inTrans.len; st.push(t); t += shotLen(s); }); return {st}; })();
+  const body = (ep.total - shotLen(ep.shots[0])) / 30, minN = body >= CLEAR.minBodySec ? CLEAR.minN : 1, maxN = Math.ceil(body / CLEAR.perMaxSec);
+  const wins = ep.shots.map((s, i) => (s.clear ? {i, s, a: st[i] + s.clear.at, b: st[i] + s.clear.at + s.clear.len} : null)).filter(Boolean);
+  if (wins.length < minN || wins.length > maxN) fail(ep.name, `清晰航拍穿插 ${wins.length} 段，正片 ${body.toFixed(0)}s 要求 ${minN}–${maxN} 段（约每 ${CLEAR.everySec}s 一段）`);
+  const tot = wins.reduce((n, w) => n + w.s.clear.len, 0); if (tot > body * 30 * CLEAR.share) fail(ep.name, `清晰航拍合计 ${(tot / 30).toFixed(1)}s，超过正片 ${CLEAR.share * 100}%`);
+  const acts = [...ep.sfx, ...(ep.sfxDropped ?? [])].map((e) => e.anchor);
+  if (process.env.PLAN_NEG === 'clear_on_action' && wins[0]) acts.push(wins[0].a + 6);
+  const dir = `public/video/ep/${epKey(ep.name)}`, mf = `${dir}/manifest.json`, src = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, 'utf8')).sources ?? {} : null;
+  if (process.env.PLAN_NEG === 'clear_unreviewed' && src && wins[0]) src[wins[0].s.bg].clearReviewed = false;
+  if (process.env.PLAN_NEG === 'clear_luma' && src && wins[0]) src[wins[0].s.bg].lumaClear = src[wins[0].s.bg].luma * 1.4;
+  wins.forEach((w, n) => {
+    const {i, s, a, b} = w, c = s.clear, dur = shotLen(s), inL = s.inTrans?.len ?? 0, outL = ep.shots[i + 1]?.inTrans?.len ?? 0, nm = `第 ${i} 镜清晰窗`;
+    if (c.len < CLEAR.len[0] || c.len > CLEAR.len[1]) fail(ep.name, `${nm} ${c.len} 帧，要求 ${CLEAR.len.join('–')} 帧（1.5–3s）`);
+    if (a < CLEAR.notBefore) fail(ep.name, `${nm} 从 ${a} 帧开始，开头 ${CLEAR.notBefore / 30}s 内不放清晰段`);
+    if (isOutro(s) || s.comp === 'MG33-QuoteCard' || !i) fail(ep.name, `${nm} 不能放在片头 / 结论镜 / 收尾卡`);
+    if (c.at < inL + CLEAR.edge || c.at + c.len > dur - outL - CLEAR.edge) fail(ep.name, `${nm} 离转场不到 ${CLEAR.edge} 帧（镜内 ${c.at}–${c.at + c.len}，可用 ${inL + CLEAR.edge}–${dur - outL - CLEAR.edge}）`);
+    const hit = acts.filter((f) => f >= a - CLEAR.actionPad && f <= b + CLEAR.actionPad); if (hit.length) fail(ep.name, `${nm} 压到组件 / 转场动作帧 ${hit.join(',')}（窗口 ±${CLEAR.actionPad} 帧内不能有重 MG 动作）`);
+    if (n && a - wins[n - 1].b < CLEAR.gap - c.len) fail(ep.name, `${nm} 和上一段清晰窗间隔不到 ${CLEAR.gap / 30}s`);
+    if (BGT[s.bg]?.kind !== 'aerial') fail(ep.name, `${nm} 背景 ${s.bg} 不是航拍（清晰段只用城市航拍）`);
+    if (src) { const m = src[s.bg];
+      if (!m || m.aerial !== true) fail(ep.name, `${nm} 素材 ${s.bg} manifest 没标 aerial: true`);
+      else { if (!m.clearOut || !fs.existsSync(m.clearOut)) fail(ep.name, `${nm} 缺清晰版 ${s.bg}.clear.mp4（跑 fetch_bg <期名> x --clear-only）`);
+        if (m.clearReviewed !== true) fail(ep.name, `${nm} 素材 ${s.bg} 清晰版没看过（picks.${s.bg}.clearReviewed，清晰画面里也不能有外国人 / 人民币 / 国徽国旗 / 宗教建筑）`);
+        if (m.lumaClear == null || Math.abs(m.lumaClear / m.luma - 1) > CLEAR.lumaTol) fail(ep.name, `${nm} 清晰版亮度 ${m.lumaClear} 和虚化版 ${m.luma} 不一致（偏差 >${CLEAR.lumaTol * 100}%，重跑 bg_luma）`); } }
+    if (!c.pins.length || c.pins.length > CLEAR.pinsMax) fail(ep.name, `${nm} 定位点 ${c.pins.length} 个，要求 1–${CLEAR.pinsMax}`);
+    const scope = [i - 1, i, i + 1].flatMap((g) => ep.groups[g] ?? []).map((k) => ep.subs[k].text).join(' ');
+    c.pins.forEach((p, k) => {
+      const L = hanLen(p.label);
+      if (L < 2 || L > 6) fail(ep.name, `${nm} 定位标签「${p.label}」${L} 字，要求 2–6 字`);
+      if (isPlaceholder(p.label) || CTA_RE.test(p.label) || !derived(p.label, scope, ep.syn)) fail(ep.name, `${nm} 定位标签「${p.label}」不是从本段文案来的`);
+      if (p.x < CLEAR.pinX[0] || p.x > CLEAR.pinX[1] || p.y < CLEAR.pinY[0] || p.y > CLEAR.pinY[1]) fail(ep.name, `${nm} 定位点 (${p.x},${p.y}) 出了安全区 x ${CLEAR.pinX.join('–')} / y ${CLEAR.pinY.join('–')}（不进字幕区）`);
+      if (k && Math.hypot(p.x - c.pins[k - 1].x, p.y - c.pins[k - 1].y) < CLEAR.pinGap) fail(ep.name, `${nm} 两个定位点太近`);
+    });
+  });
+  console.log(`✓ ${ep.name} 清晰航拍穿插：${wins.length} 段（${wins.map((w) => `${(w.a / 30).toFixed(1)}s ${w.s.bg} ${(w.s.clear.len / 30).toFixed(1)}s「${w.s.clear.pins.map((p) => p.label).join('/')}」`).join('，')}），合计 ${(tot / 30).toFixed(1)}s ≤ 正片 ${CLEAR.share * 100}%，避开开头 / 转场 / 动作帧，清晰版看过且亮度一致`);
+}
+// 22 运镜预设（src/plan/camfx.ts）：每个衔接有预设且和转场类型匹配；统一缓动；时长范围；相邻不重复；按规则自动选（手动覆盖要合法）；
+//    交接帧速度连续（两侧速度比 ≥ vRatioMin）、每帧无跳变；整镜运镜幅度上限、单向、相邻不重复；图片卡组件名单和源码一致
+{
+  const scanned = scanPhotoComps('.'), want = [...PHOTO_COMPS].sort();
+  if (scanned.join() !== want.join()) fail('PHOTO_COMPS', `图片卡组件名单和源码扫描不一致：多 ${want.filter((x) => !scanned.includes(x)).join(',') || '—'}，少 ${scanned.filter((x) => !want.includes(x)).join(',') || '—'}（改 camfx.ts PHOTO_COMPS）`);
+  for (const [id, m] of Object.entries(SHOT_MOVES)) if (Math.abs(m.s) > SHOT_RULE.sMax || Math.abs(m.x) > SHOT_RULE.xMax || Math.abs(m.rz) > SHOT_RULE.rzMax || Math.abs(m.ry) > SHOT_RULE.ryMax || m.s < 0) fail('SHOT_MOVES', `整镜运镜 ${id} 幅度越界（缩放 ≤${SHOT_RULE.sMax * 100}% 且只推不拉、横移 ≤${SHOT_RULE.xMax}px、旋转 ≤${SHOT_RULE.rzMax}°、透视 ≤${SHOT_RULE.ryMax}°）`);
+  for (const [id, m] of Object.entries(MOVES)) if (m.ease !== CAM_EASE) fail('MOVES', `过渡预设 ${id} 缓动 ${m.ease} ≠ 统一缓动 ${CAM_EASE}`);
+  for (const fm of [...FILMS, ...EPISODES]) {
+    let prev, prevSM, nT = 0, nS = 0;
+    const auto = pickMoves(transSlots(fm.shots), fm.shots.slice(1).map((_, k) => fm.moves?.[k + 1]));
+    fm.shots.forEach((s, i) => {
+      const t = typeOf(s), body = i && !isOutro(s);
+      if (i) {
+        const tr = s.inTrans, m = MOVES[s.move];
+        if (!m) { fail(fm.name, `第 ${i} 镜没有运镜预设（move）或预设不存在：${s.move}`); return; }
+        if (!m.kinds.includes(tr.kind)) fail(fm.name, `第 ${i} 镜运镜 ${s.move} 不能用在 ${tr.kind} 转场（只能 ${m.kinds.join('/')}）`);
+        if (tr.kind !== 'fade' && (tr.len < MOVE_RULE.len[0] || tr.len > MOVE_RULE.len[1])) fail(fm.name, `第 ${i} 镜过渡 ${tr.len} 帧，要求 ${MOVE_RULE.len.join('–')}`);
+        if (s.move === prev) fail(fm.name, `第 ${i} 镜运镜 ${s.move} 和上一个衔接重复（相邻不重复）`);
+        if (!fm.moves?.[i] && auto[i - 1] !== s.move) fail(fm.name, `第 ${i} 镜运镜 ${s.move} 不是规则选的 ${auto[i - 1]}（要换请写进本期 moves 覆盖）`);
+        if (m.channel !== 'none') {
+          const S = sampleMove(fm.shots, i), val = (l) => (m.channel === 'zoom' ? Math.log(l.world.s) : l.world.x), L = tr.len, h = Math.floor(L / 2);
+          const vo = Math.abs(val(S[h].out) - val(S[h - 1].out)), vi = Math.abs(val(S[h + 1].in) - val(S[h].in)), r = Math.min(vo, vi) / Math.max(vo, vi, 1e-9);
+          if (r < MOVE_RULE.vRatioMin) fail(fm.name, `第 ${i} 镜 ${s.move} 交接帧速度不连续（上一镜 ${vo.toFixed(3)} / 下一镜 ${vi.toFixed(3)}，比 ${r.toFixed(2)} < ${MOVE_RULE.vRatioMin}）`);
+          for (let k = 1; k <= L; k++) for (const side of ['out', 'in']) {
+            const A = S[k - 1][side], B = S[k][side];
+            if (Math.abs(Math.log(B.world.s) - Math.log(A.world.s)) > MOVE_RULE.maxStep.lnS || Math.abs(B.world.x - A.world.x) > MOVE_RULE.maxStep.x || Math.abs(B.world.ry - A.world.ry) > MOVE_RULE.maxStep.ry || Math.abs(B.outerOp - A.outerOp) > MOVE_RULE.maxStep.op) { fail(fm.name, `第 ${i} 镜 ${s.move} 第 ${k} 帧（${side}）一帧变化过大（跳变）`); k = L + 1; break; }
+          }
+        }
+        prev = s.move; nT++;
+      }
+      if (body) {
+        if (!s.shotMove) fail(fm.name, `第 ${i} 镜没有整镜运镜 shotMove`);
+        else if (s.shotMove === prevSM) fail(fm.name, `第 ${i} 镜整镜运镜 ${s.shotMove} 和上一镜重复`);
+        else { const d = shotLen(s); let p0 = shotMoveAt(s.shotMove, 0, d); for (let f = 1; f <= d; f++) { const p = shotMoveAt(s.shotMove, f, d); if (p.s < p0.s - 1e-9 || Math.sign(p.x - p0.x) * Math.sign(SHOT_MOVES[s.shotMove].x || 1) < 0) { fail(fm.name, `第 ${i} 镜整镜运镜 ${s.shotMove} 反向`); break; } p0 = p; } }
+        prevSM = s.shotMove; nS++;
+      }
+    });
+    console.log(`✓ ${fm.name} 运镜：${nT} 个衔接 ${fm.shots.slice(1).map((s) => s.move).join(' ')}（统一 ${CAM_EASE}、相邻不重复、交接帧速度连续）；${nS} 镜整镜运镜相邻不重复`);
+  }
+}
+// 23 光效（src/plan/glow.ts、src/lib/glow.tsx）：强度上限、只用金 / 冰蓝、频率、不进字幕区；光效组件源码不许写颜色字面量
+{
+  const A = [['halo.max', GLOW.halo.max], ['sweep', GLOW.sweep.alpha], ['photoSweep', GLOW.photoSweep.alpha], ['edge', GLOW.edge.alpha], ['rim', GLOW.rim.alpha], ['ring', GLOW.ring.alpha], ['dust', GLOW.dust.alpha], ['flare', GLOW.flare.alpha], ['core.halo', GLOW.core.haloMax], ['core.sweep', GLOW.core.sweep], ['core.edge', GLOW.core.edge], ['maxAlpha', GLOW.maxAlpha]];
+  for (const [n, v] of A) if (v > GLOW_RULE.maxAlpha || v > GLOW.maxAlpha + 1e-9 && n !== 'maxAlpha') fail('GLOW', `光效 ${n} 强度 ${v} 超上限 ${Math.min(GLOW.maxAlpha, GLOW_RULE.maxAlpha)}`);
+  const pal = [C.gold, C.goldHi, C.ice, C.iceHi, '#FFFFFF'].map((x) => x.toUpperCase());
+  for (const [k, v] of Object.entries(GLOW_COLORS)) if (!pal.includes(v.toUpperCase())) fail('GLOW', `光效颜色 ${k}=${v} 不在色板（金 / 冰蓝 / 白）`);
+  if (GLOW.sweep.every < GLOW_RULE.minSweepEvery) fail('GLOW', `扫光每 ${GLOW.sweep.every} 帧一次，太频繁（≥${GLOW_RULE.minSweepEvery}）`);
+  if (GLOW.halo.period < GLOW_RULE.minHaloPeriod) fail('GLOW', `呼吸光晕周期 ${GLOW.halo.period} 帧太快（≥${GLOW_RULE.minHaloPeriod}）`);
+  if (GLOW.dust.n > GLOW_RULE.maxDust) fail('GLOW', `微光粒子 ${GLOW.dust.n} 个太多（≤${GLOW_RULE.maxDust}）`);
+  if (GLOW.dust.yMax > GLOW.subTop || GLOW.subTop > SAFE.y1 - 20 + 20) fail('GLOW', `光效下沿 ${GLOW.dust.yMax} / ${GLOW.subTop} 进了字幕区（≤${SAFE.y1}）`);
+  for (const f of ['src/lib/glow.tsx']) { const src = fs.readFileSync(f, 'utf8').replace(/linear-gradient\(#000 0 0\)/g, '');
+    const lit = src.match(/#[0-9A-Fa-f]{3,8}\b|rgba?\(\s*\d/g); if (lit) fail('GLOW', `${f} 里有颜色字面量 ${[...new Set(lit)].join(' ')}（一律走 rgba(GLOW_COLORS…) 才受上限约束）`); }
+  console.log(`✓ 光效：单层强度 ≤${GLOW.maxAlpha}，只用金 / 冰蓝，扫光 ${GLOW.sweep.every / 30}s 一次、呼吸 ${GLOW.halo.period / 30}s 一周期，粒子 ${GLOW.dust.n} 个且在 y≤${GLOW.dust.yMax}（字幕区外），光效源码无颜色字面量`);
 }
 if (errors) { console.error(`\n${errors} 处不通过`); process.exit(1); }
 console.log('\nplan:check 全部通过');

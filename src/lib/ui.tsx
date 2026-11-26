@@ -1,6 +1,8 @@
 import React from 'react';
 import {Img, staticFile} from 'remotion';
 import {C, F, GLASS, ICE_TEXT, TONE, type Tone} from '../theme';
+import {EdgeFlow, rimShadow, SweepGlint} from './glow';
+import {GLOW} from '../plan/glow';
 /** 冰蓝银金属字：渐变字面 + 下层暗影位移，不描边不扫光。 */
 export const Metal: React.FC<{children: React.ReactNode; size: number; font?: string; style?: React.CSSProperties; spacing?: number}> = ({children, size, font = F.head, style, spacing = 2}) =>
   <div style={{position: 'relative', fontFamily: font, fontWeight: font === F.head ? 400 : 700, fontSize: size, lineHeight: 1.1, letterSpacing: spacing, whiteSpace: 'nowrap', ...style}}>
@@ -18,11 +20,14 @@ export const Kicker: React.FC<{en: string; cn: string; color?: string; style?: R
 /** 玻璃卡：tone 决定渐变底与强调色；gold>0 时出现强调色细描边（重点态）。radius 与内饰线同心。 */
 export const Glass: React.FC<{w: number; h: number; r?: number; gold?: number; tone?: Tone; children?: React.ReactNode; style?: React.CSSProperties}> = ({w, h, r = 28, gold = 0, tone = 'navy', children, style}) => {
   const T = TONE[tone];
-  return <div style={{position: 'relative', width: w, height: h, borderRadius: r, overflow: 'hidden', ...GLASS, background: T.bg, border: `1px solid ${T.edge}`, ...style}}>
+  // v6.0.3 光效：只在重点态（gold>0）出现，强度随 gold——描边流光 + 周期扫光 + 外缘辉光（GLOW 上限内，金 / 冰蓝）
+  const g = Math.max(0, Math.min(1, gold)), gc = tone === 'navy' || tone === 'deep' ? 'goldHi' as const : tone === 'gold' ? 'goldHi' as const : 'iceHi' as const, ph = Math.round((w * 7 + h * 3) % 97);
+  return <div style={{position: 'relative', width: w, height: h, borderRadius: r, overflow: 'hidden', ...GLASS, background: T.bg, border: `1px solid ${T.edge}`, ...(g > 0 ? {boxShadow: `${GLASS.boxShadow}, ${rimShadow(g * .8, gc === 'goldHi' ? 'gold' : 'ice')}`} : {}), ...style}}>
     <div aria-hidden style={{position: 'absolute', inset: 10, borderRadius: r - 10, border: '1px solid rgba(255,255,255,0.05)'}} />
     <div aria-hidden style={{position: 'absolute', left: 0, right: 0, top: 0, height: '45%', background: 'linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0))'}} />
     {children}
     {gold > 0 && <div aria-hidden style={{position: 'absolute', inset: 0, borderRadius: r, border: `1.5px solid ${tone === 'navy' || tone === 'deep' ? C.gold : T.acc}`, opacity: gold, boxShadow: `inset 0 0 22px rgba(226,194,133,0.10)`}} />}
+    {g > .3 && <><SweepGlint r={r} on={g} phase={ph} color={gc} /><EdgeFlow r={r} on={g} phase={ph} color={gc} /></>}
   </div>;
 };
 export const Photo: React.FC<{src: string; w: number; h: number; r?: number; style?: React.CSSProperties; pos?: string}> = ({src, w, h, r = 18, style, pos = 'center'}) =>
@@ -30,6 +35,7 @@ export const Photo: React.FC<{src: string; w: number; h: number; r?: number; sty
     <Img src={staticFile(`art/${src}`)} style={{width: '100%', height: '100%', objectFit: 'cover', objectPosition: pos, filter: 'saturate(.85) contrast(1.05)'}} />
     <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,16,28,0) 45%, rgba(10,16,28,.45) 100%)'}} />
     <div style={{position: 'absolute', inset: 0, borderRadius: r, border: '1px solid rgba(214,228,255,.18)'}} />
+    {w >= 160 && <SweepGlint r={r} alpha={GLOW.photoSweep.alpha} phase={Math.round(w % 61) + 40} color="iceHi" />}
   </div>;
 
 /** 渐变字（冰蓝银 / 香槟金 / 任意） */

@@ -1,4 +1,5 @@
 import React from 'react';
+import {LensFlare} from '../lib/glow';
 import {useCurrentFrame} from 'remotion';
 import {BRAND} from '../brand';
 import {Stage} from '../lib/Stage';
@@ -59,6 +60,8 @@ export const MgQuoteCard: React.FC<{plan?: Plan; words?: string[]; cueAt?: numbe
       </div>
       <div style={{position: 'absolute', left: 600 - 260 * line, width: 520 * line, top: 262, height: 2, background: `linear-gradient(90deg, transparent, ${C.gold}, transparent)`}} />
       {BRAND.tagline && <En size={18} color={C.gold} style={{position: 'absolute', left: 0, right: 0, top: 290, textAlign: 'center', opacity: line}}>{BRAND.tagline}</En>}
+      {/* v6.0.3：结论卡金线展开时一次极弱横向光斑（GLOW.flare） */}
+      <LensFlare x={600} y={263} at={40} w={760} />
     </Card>
     {chips && <div style={{position: 'absolute', left: 0, right: 0, top: 790, display: 'flex', justifyContent: 'center', gap: 22}}>
       {chips.map((c, i) => { const p = prog(f, ct + i * 8, 14, 'soft'); return <div key={c} style={{display: 'flex', alignItems: 'baseline', gap: 10, padding: '10px 22px', borderRadius: 999, background: `rgba(226,194,133,${.06 + .1 * p})`, border: `1px solid rgba(226,194,133,${.2 + .5 * p})`, ...rise(p, 12)}}>

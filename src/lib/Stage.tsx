@@ -9,6 +9,10 @@ import {kwOf, lineSegs, SUB_REVEAL} from '../plan/subkeys';
 /** 编排器给每段分配的背景素材（每期现搜现下：public/video/ep/<期名>/<tag>.mp4）。模板不内置素材：没分配就用纯色调底。 */
 /** clock：背景视频自己的时钟（串联外层给，不受组件定格影响——组件 hold 时背景照常播放） */
 export const BgOverride = createContext<{src: string; dim: number; clock?: number} | undefined>(undefined);
+/** v6.0.3 分层运镜：串联外层（Chain）按运镜预设 / 整镜运镜 / 清晰航拍窗给出世界层（MG + HUD）和背景层各自的变换，形成前后景视差与景深。
+ *  world / bg：CSS 变换（屏幕坐标）；clear：背景清晰版素材与清晰度 0..1（焦点拉动）。没给就和 6.0.2 完全一样。 */
+export type LayerFxV = {world?: React.CSSProperties; bg?: React.CSSProperties; clear?: {src: string; c: number}};
+export const LayerFx = createContext<LayerFxV | undefined>(undefined);
 
 export const useCam = (plan: Plan): Cam => {
   const f = useCurrentFrame();
@@ -24,11 +28,16 @@ const TONE_BG: Record<Exclude<Bg, 'sat'>, string> = {
   void: 'radial-gradient(ellipse 90% 80% at 50% 40%, #141C2A 0%, #080C14 75%)',
 };
 /** lift：背景提亮倍数（只给收尾卡用，v6.0.2：收尾卡亮度要和正片一致，见 OUTRO_LOOK） */
-const VideoBg: React.FC<{src: string; dim: number; clock?: number; lift?: number}> = ({src, dim, clock, lift = 1}) => <>
-  <AbsoluteFill style={lift !== 1 ? {filter: `brightness(${lift})`} : undefined}>{clock === undefined ? <Loop durationInFrames={330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Loop>
-    : <Freeze frame={clock % 330}><OffthreadVideo src={staticFile(src)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} /></Freeze>}</AbsoluteFill>
-  <AbsoluteFill style={{background: `rgba(6,10,17,${dim})`}} />
-</>;
+const VideoBg: React.FC<{src: string; dim: number; clock?: number; lift?: number; clear?: {src: string; c: number}}> = ({src, dim, clock, lift = 1, clear}) => {
+  const v = (s: string, st?: React.CSSProperties) => clock === undefined ? <Loop durationInFrames={330}><OffthreadVideo src={staticFile(s)} muted style={{width: '100%', height: '100%', objectFit: 'cover', ...st}} /></Loop>
+    : <Freeze frame={clock % 330}><OffthreadVideo src={staticFile(s)} muted style={{width: '100%', height: '100%', objectFit: 'cover', ...st}} /></Freeze>;
+  // 清晰窗：同一条素材的清晰版叠在虚化版上，透明度 = 清晰度，自身虚化从 σ≈7 收到 0（由虚变实的拉焦）；调色、压暗、提亮和虚化版完全相同
+  return <>
+    <AbsoluteFill style={lift !== 1 ? {filter: `brightness(${lift})`} : undefined}>{v(src)}
+      {clear && clear.c > 0 && <AbsoluteFill style={{opacity: clear.c}}>{v(clear.src, clear.c < 1 ? {filter: `blur(${(7 * (1 - clear.c)).toFixed(2)}px)`} : undefined)}</AbsoluteFill>}</AbsoluteFill>
+    <AbsoluteFill style={{background: `rgba(6,10,17,${dim})`}} />
+  </>;
+};
 /** 一台摄像机：只变换世界层；背景视差由摄像机值推导。 */
 export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: React.ReactNode; hud?: React.ReactNode; bgDim?: number; bgLift?: number}> = ({plan, bg, threeD, children, hud, bgDim = 0, bgLift = 1}) => {
   useFonts();
@@ -37,9 +46,11 @@ export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: Re
   const bgT = `translate(${-(c.x - 960) * .035}px, ${-(c.y - 540) * .035}px) scale(${1.06 + (ps - 1) * .05})`;
   const ov = useContext(BgOverride), vb = bg === 'sat' ? undefined : ov;
   const rot = threeD ? ` rotateX(${c.rx}deg) rotateY(${c.ry}deg)` : '';
+  const fx = useContext(LayerFx);
   return <AbsoluteFill style={{background: C.bg, overflow: 'hidden'}}>
-    <AbsoluteFill style={{transform: bgT}}>{vb ? <VideoBg src={vb.src} dim={vb.dim} clock={vb.clock} lift={bgLift} /> : bg !== 'sat' ? <AbsoluteFill style={{background: TONE_BG[bg]}} /> : <Img src={staticFile('art/satellite.jpg')} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)'}} />}</AbsoluteFill>
-    <AbsoluteFill style={{background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(8,13,22,${.03 + bgDim * .8}) 0%, rgba(5,9,16,${.46 + bgDim * .3}) 100%)`}} />
+    <AbsoluteFill style={fx?.bg}><AbsoluteFill style={{transform: bgT}}>{vb ? <VideoBg src={vb.src} dim={vb.dim} clock={vb.clock} lift={bgLift} clear={fx?.clear} /> : bg !== 'sat' ? <AbsoluteFill style={{background: TONE_BG[bg]}} /> : <Img src={staticFile('art/satellite.jpg')} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)'}} />}</AbsoluteFill>
+    <AbsoluteFill style={{background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(8,13,22,${.03 + bgDim * .8}) 0%, rgba(5,9,16,${.46 + bgDim * .3}) 100%)`}} /></AbsoluteFill>
+    <AbsoluteFill style={fx?.world}>
     <AbsoluteFill style={{perspective: 2200, perspectiveOrigin: '50% 50%'}}>
       <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, transformOrigin: '0 0',
         transform: `translate(960px,540px)${rot} scale(${c.s}) ${threeD ? `translate3d(${-c.x}px,${-c.y}px,${c.z}px)` : `translate(${-c.x}px,${-c.y}px)`}`, transformStyle: threeD ? 'preserve-3d' : undefined}}>
@@ -47,6 +58,7 @@ export const Stage: React.FC<{plan: Plan; bg: Bg; threeD?: boolean; children: Re
       </div>
     </AbsoluteFill>
     {hud}
+    </AbsoluteFill>
     <AbsoluteFill style={{pointerEvents: 'none'}}><Img src={staticFile('grain.png')} style={{width: '100%', height: '100%', opacity: .035, mixBlendMode: 'overlay'}} /></AbsoluteFill>
     {!useContext(NoSubs) && <Subs plan={plan} />}
   </AbsoluteFill>;

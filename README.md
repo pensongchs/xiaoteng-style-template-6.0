@@ -45,6 +45,7 @@ npm run plan:check      # 分镜秒级检查（开头钩子/音效峰值/MG 标�
 npm run render          # 先 plan:check，再出全部整片；可带 intros|films|cat7|overview|cats|story 只出一部分
 npm run stills:v31      # 先 plan:check，只出 v3.1 关键帧预览（可带组名）
 bash tools/fetch_bg.sh <期名> [--plan]   # 每期背景素材现搜现下 → public/video/ep/<期名>/（gblur σ7）
+node tools/fetch_bg.mjs <期名> --clear-only   # v6.0.3：给航拍生成不虚化的 <tag>.clear.mp4 + 测亮度；picks 里逐条写 clearReviewed / clearNote（看过清晰画面）
 node --no-warnings tools/fetch_sfx.mjs <期名>      # 每期音效现搜现下（CC0 / Pixabay），完成后自动实测峰值
 node --no-warnings tools/sfx_peaks.mjs <期名>      # 单独重测音效峰值 → manifest peakSec + src/plan/ep/<期名>.sfx.ts
 npm run plan:neg        # v6.0.2 反例测试：每条新规则改坏一处必须被拦下
