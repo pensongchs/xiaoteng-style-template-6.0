@@ -569,3 +569,11 @@
 3. **反例**：新增 tz_* 8 条、auto_* 5 条，补上自动选位 / 关键词卡纯函数 12 条（上一轮记的 4 条关键词卡纯函数实际没插进去，这一轮补上）。
 4. **t173u 自动规划**：标题放大落在第 5 镜（第 11 句「第二，二手房已成成交主力」，重点词「成交主力」，落定 f1018）；关键词卡换到第 6 镜（第 13 句「买二手房别只盯房东降了多少」，「二手房」，Pexels 照片 36064192 上海老小区，落定 f1132）；上一轮手挂的第 9 镜「核心板块」因与清晰航拍窗（第 10 镜）相邻被规则排除。
 
+### 19.4 v6.0.3-preview 第五轮（老板 t195u 否掉了六个新组件，分支 reset 回 bf60faa；t196u：「扫光的特效没必要个个都带，只有大卡片带」）
+
+1. **扫光分级**（`src/plan/glint.ts` `GLINT_TIER` / `GLINT_MAJOR` / `tierOf` / `bigFrame`）：按卡片尺寸 / 张数 / 角色登记 major / minor；major = 单张主卡且 ≥600×260。大卡：S5-FlipCompare、MG14-Drawer、MG33-QuoteCard、S3-FocusZoom（落定）、MG43-MediaToCard（落定，新加一次扫光）；其余 10 个有重点态的组件（三连卡 / 轮播 / 宫格 / 叠卡 / 节点 / 小格等）不扫。
+2. **源码**：S1 / S6a / S6b / S7 / S8 / MG12 / MG13 / MG16 / MG20 / PE21 去掉 glint；图片框周期扫光只给 ≥600×260 的大图。
+3. **plan:check 24** 改成校验分级，打印全片扫光次数改前 → 改后：模板样片 2 → 2；t173u 6 → 3（S8 第 2 镜 1 次、S1 第 11 镜 3 次去掉，关键词卡第 6 镜加 1 次；保留标题放大第 5 镜、结论卡第 14 镜）。
+4. **反例**：新增 glint_minor_marked / glint_major_small / glint_tier_missing / glint_minor_in_table / glint_minor_src / glint_raw_src / glint_photo_small 共 7 条；glint_src_missing 改成按「大卡没传 glint」报。
+5. **预览**（只出关键帧，不渲视频）：`动效独立测试/previews/6.0.3预览/v6_1_大卡扫光_结论金句卡_f2652.jpg`、`v6_2_大卡扫光_关键词卡_f1147.jpg`、`v6_3_小卡不扫_三连卡_f2199.jpg`。
+

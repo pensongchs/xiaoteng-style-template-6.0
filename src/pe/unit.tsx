@@ -6,7 +6,6 @@ import {C, F} from '../theme';
 import {Card, Chip, FlowLine, Pic, Tick, cl, pointAt, prog, rise, type Pt} from '../mg/kit';
 import {FLOW, PE06, PE08, PE09, PE10, PE12, PE15, PE16, PE17, PE18, PE21} from '../plan/pe';
 import {Abs, EMBER_TEXT, GOLD_TEXT, Num, Panel, TEAL_TEXT, WINE_TEXT} from './kit';
-import {GLINT} from '../plan/glint';
 
 const Hatch: React.FC<{id: string; c: string}> = ({id, c}) => <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="12" fill={c} opacity=".7" /></pattern>;
 
@@ -208,7 +207,7 @@ export const PeTransactionFlow: React.FC = () => {
     </svg>
     {STEPS.map(([n, d], i) => { const lit = prog(f, at + i * step - 4, 12, 'soft'), x = x0 + i * dx; return <React.Fragment key={n}>
       <div style={{position: 'absolute', left: x - 20, top: y - 20, width: 40, height: 40, borderRadius: 20, background: lit > .5 ? C.gold : '#1A2436', border: `2px solid ${C.gold}`, display: 'grid', placeItems: 'center'}}><Txt size={20} font={F.num} color={lit > .5 ? '#1A1408' : C.gold}>{i + 1}</Txt></div>
-      <Card x={x - 110} y={y - 230} w={220} h={160} tone={i === 5 ? 'gold' : 'navy'} r={18} gold={i === 5 ? lit : 0} glint={GLINT['PE21-TransactionFlow'][0]} style={{opacity: .35 + .65 * lit, transform: `translateY(${(1 - lit) * 16}px)`}}>
+      <Card x={x - 110} y={y - 230} w={220} h={160} tone={i === 5 ? 'gold' : 'navy'} r={18} gold={i === 5 ? lit : 0} style={{opacity: .35 + .65 * lit, transform: `translateY(${(1 - lit) * 16}px)`}}>
         <Txt size={34} style={{position: 'absolute', left: 22, top: 28}}>{n}</Txt><Txt size={24} color={C.mute} style={{position: 'absolute', left: 22, top: 92}}>{d}</Txt>
       </Card>
     </React.Fragment>; })}

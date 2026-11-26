@@ -27,7 +27,12 @@ const CASES = [
   // v6.0.3 规则 23 光效
   ['glow_alpha', /光效 sweep 强度 0.6 超上限/], ['glow_color', /不在色板/], ['glow_period', /扫光每 30 帧一次/],
   // v6.0.3 t190u 规则 24 重点卡扫光触发 / 25 图片素材无文字
-  ['glint_late', /扫光触发帧 500 → \d+ 放不进可见窗口/], ['glint_never', /算不出进入重点态的帧/], ['glint_src_missing', /S5FlipCompare.tsx:\d+ <Glass> 有重点态 gold 但没传扫光触发帧/], ['glint_unknown', /没登记的 GLINT\['MG99-Fake'\]/],
+  ['glint_late', /扫光触发帧 500 → \d+ 放不进可见窗口/], ['glint_never', /算不出进入重点态的帧/], ['glint_src_missing', /大卡 S5-FlipCompare 有重点态，但源码里没有卡片传 glint/], ['glint_unknown', /没登记的 GLINT\['MG99-Fake'\]/],
+  // v6.0.3 t196u 只有大卡扫光
+  ['glint_minor_marked', /S1-ThreeFactors（三连卡.*登记为 major，按尺寸 \/ 张数应为 minor/], ['glint_major_small', /MG33-QuoteCard（结论金句卡，400×380.*应为 minor/],
+  ['glint_tier_missing', /MG14-Drawer 有重点态但没在 GLINT_TIER 分级/], ['glint_minor_in_table', /GLINT 里出现了小卡 S7-Carousel/],
+  ['glint_minor_src', /S1ThreeFactors.tsx:\d+ 小卡 S1-ThreeFactors（三连卡）传了扫光 glint/], ['glint_raw_src', /S8Timeline3D.tsx:\d+ <Glass> 传了写死的扫光 glint=\{40\}/],
+  ['glint_photo_small', /lib\/ui.tsx:\d+ SweepGlint 没有被 glint（gk）或 bigFrame/],
   ['art_has_text', /floorplan.png 自带数字或文字/], ['art_unregistered', /mortgage.jpg 没登记/],
   // v6.0.3 t191u 规则 26 画面缩成关键词卡
   ['kwc_ease', /关键词卡缓动 linear ≠ 统一缓动/], ['kwc_subzone', /压到字幕区/], ['kwc_src_split', /拆成单字逐个出现/],

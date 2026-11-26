@@ -1,5 +1,6 @@
 import React from 'react';
 import {SweepGlint} from '../lib/glow';
+import {bigFrame} from '../plan/glint';
 import {GLOW, rgba} from '../plan/glow';
 import {Img, staticFile, useCurrentFrame} from 'remotion';
 import {Glass} from '../lib/ui';
@@ -18,7 +19,8 @@ export const Pic: React.FC<{src: string; x: number; y: number; w: number; h: num
     <Img src={staticFile(`art/${src}`)} style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'saturate(.88) contrast(1.04)'}} />
     {fade && <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,16,28,0) 50%, rgba(10,16,28,.5) 100%)'}} />}
     <div style={{position: 'absolute', inset: 0, borderRadius: r, border: '1px solid rgba(255,255,255,.14)'}} />
-    {w >= 160 && <><div aria-hidden style={{position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, background: `linear-gradient(90deg, transparent, ${rgba('iceHi', .26)}, transparent)`}} /><SweepGlint r={r} alpha={GLOW.photoSweep.alpha} phase={Math.round((x + y) % 61) + 40} color="iceHi" /></>}
+    {w >= 160 && <div aria-hidden style={{position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, background: `linear-gradient(90deg, transparent, ${rgba('iceHi', .26)}, transparent)`}} />}
+    {bigFrame(w, h) && <SweepGlint r={r} alpha={GLOW.photoSweep.alpha} phase={Math.round((x + y) % 61) + 40} color="iceHi" />}
   </div>;
 export const Chip: React.FC<{text: string; color?: string; size?: number; style?: React.CSSProperties; dot?: boolean}> = ({text, color = C.ice, size = 26, style, dot = true}) =>
   <div style={{display: 'inline-flex', alignItems: 'center', gap: 10, padding: `${size * .38}px ${size * .8}px`, borderRadius: 999, background: 'rgba(10,15,26,.84)', border: `1px solid ${color}55`, boxShadow: '0 10px 24px rgba(0,0,0,.38)', whiteSpace: 'nowrap', ...style}}>

@@ -32,7 +32,7 @@ import {typeOf, transSlots} from '../src/plan/compose.ts';
 import {epKey} from '../src/plan/bgmap.ts';
 import {C} from '../src/theme.ts';
 import {scanPhotoComps} from '../tools/photo_scan.mjs';
-import {GOLD_FN, GLINT, GLINT_RULE, glintWindow, glintCheck, glintEpFrames} from '../src/plan/glint.ts';
+import {GOLD_FN, GLINT, ONSET, GLINT_RULE, GLINT_TIER, GLINT_MAJOR, tierOf, glintWindow, glintCheck, glintEpFrames} from '../src/plan/glint.ts';
 import {ART, IMG_EXT} from '../src/plan/art.ts';
 import {TZ, TZ_ID, tzCheck, tzLayout, tzK, tzWorld} from '../src/plan/titlezoom.ts';
 import {AUTO, KW_NOUNS, DEMO_KEYWORDS, isVisualNoun, nounsIn, titleOf, OPENER_RE, CONCLUDE_RE} from '../src/plan/autoplace.ts';
@@ -93,6 +93,10 @@ if (process.env.PLAN_NEG) {
     glint_late: () => { GLINT['MG33-QuoteCard'][0] = 500; },
     glint_never: () => { GLINT['MG33-QuoteCard'][0] = -1; },
     glint_src_missing: () => {}, glint_unknown: () => {},
+    // v6.0.3 t196u 只有大卡扫光
+    glint_minor_marked: () => { GLINT_TIER['S1-ThreeFactors'].glint = 'major'; }, glint_major_small: () => { GLINT_TIER['MG33-QuoteCard'].w = 400; },
+    glint_tier_missing: () => { delete GLINT_TIER['MG14-Drawer']; }, glint_minor_in_table: () => { GLINT['S7-Carousel'] = ONSET['S7-Carousel']; },
+    glint_minor_src: () => {}, glint_raw_src: () => {}, glint_photo_small: () => {},
     art_has_text: () => { ART['floorplan.png'] = {...ART['floorplan.png'], hasText: true}; },
     art_unregistered: () => { delete ART['mortgage.jpg']; },
     // v6.0.3 t191u 规则 26 关键词卡（kw_* 需要口播期里挂了 kwCards；kwc_ease / kwc_subzone / kwc_src_split 模板里也能跑）
@@ -752,36 +756,61 @@ for (const ep of EPISODES) {
     const lit = src.match(/#[0-9A-Fa-f]{3,8}\b|rgba?\(\s*\d/g); if (lit) fail('GLOW', `${f} 里有颜色字面量 ${[...new Set(lit)].join(' ')}（一律走 rgba(GLOW_COLORS…) 才受上限约束）`); }
   console.log(`✓ 光效：单层强度 ≤${GLOW.maxAlpha}，只用金 / 冰蓝，扫光 ${GLOW.sweep.every / 30}s 一次、呼吸 ${GLOW.halo.period / 30}s 一周期，粒子 ${GLOW.dust.n} 个且在 y≤${GLOW.dust.yMax}（字幕区外），光效源码无颜色字面量`);
 }
-// 24 重点卡扫光触发（src/plan/glint.ts，t190u）：每个带重点态（gold）的 Glass / Card / Face / Panel 都要传 glint（进入重点态的组件帧）；
-//    GLINT 每张卡都能算出进入重点态的帧；每期每镜：卡片在本镜可见窗口里进过重点态，就必须有一次 ≥minLen 帧、发生在重点态里的扫光（短镜头提前到镜头开头 / 压缩长度）
+// 24 重点卡扫光（src/plan/glint.ts，t190u 进入重点态扫一次；t196u 只有大卡扫）：
+//    分级：GOLD_FN 里每个有重点态的组件都要在 GLINT_TIER 分级，登记的 glint 必须等于按尺寸 / 张数推出来的（单张主卡且 ≥ GLINT_MAJOR 才是 major）；
+//    源码：大卡（major）的重点态卡片必须传 glint={GLINT['组件'][k]}；小卡（minor）的卡片出现 glint 即报错（GLINT 里只有 major，引用小卡 / 写死数字都报错）；
+//          SweepGlint 只能由 glint 触发（gk）或图片框 bigFrame(w, h) 守住；
+//    每期每镜：大卡在本镜可见窗口里进过重点态，就必须有一次 ≥minLen 帧、发生在重点态里的扫光；自带扫光的大卡（标题放大 / 关键词卡）落定帧要在窗口里放得下；
+//    打印全片扫光次数（改前 = 所有重点卡都扫 + 标题放大落定）。
 {
+  for (const id of Object.keys(GOLD_FN)) if (!GLINT_TIER[id]) fail('GLINT', `${id} 有重点态但没在 GLINT_TIER 分级（major 大卡 / minor 小卡）`);
+  for (const [id, t] of Object.entries(GLINT_TIER)) {
+    const want = tierOf(t);
+    if (t.glint !== want) fail('GLINT', `${id}（${t.role}，${t.w}×${t.h}，${t.cards} 张）登记为 ${t.glint}，按尺寸 / 张数应为 ${want}（major = 单张主卡且 ≥${GLINT_MAJOR.w}×${GLINT_MAJOR.h}）`);
+    if (!t.own && !GOLD_FN[id]) fail('GLINT', `${id} 分了级但没有重点态（GOLD_FN）也不自带扫光`);
+  }
+  for (const id of Object.keys(GLINT)) if (GLINT_TIER[id]?.glint !== 'major') fail('GLINT', `GLINT 里出现了小卡 ${id}（只有 major 能出扫光）`);
   const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.tsx') ? [`${d}/${e.name}`] : []);
-  let nTag = 0;
+  let nTag = 0, nMinorTag = 0; const refd = new Set();
   for (const file of walk('src')) {
     let src = fs.readFileSync(file, 'utf8');
     if (process.env.PLAN_NEG === 'glint_src_missing' && file.endsWith('S5FlipCompare.tsx')) src = src.replace(/ glint=\{GLINT\['S5-FlipCompare'\]\[0\]\}/, '');
     if (process.env.PLAN_NEG === 'glint_unknown' && file.endsWith('text.tsx')) src = src.replace("GLINT['MG33-QuoteCard']", "GLINT['MG99-Fake']");
+    if (process.env.PLAN_NEG === 'glint_minor_src' && file.endsWith('S1ThreeFactors.tsx')) src = src.replace(' gold={gold} tone', " gold={gold} glint={GLINT['S1-ThreeFactors'][0]} tone");
+    if (process.env.PLAN_NEG === 'glint_raw_src' && file.endsWith('S8Timeline3D.tsx')) src = src.replace(/gold=\{i === 3 \? 1 : 0\}/, 'gold={i === 3 ? 1 : 0} glint={40}');
+    if (process.env.PLAN_NEG === 'glint_photo_small' && file.endsWith('lib/ui.tsx')) src = src.replace('{bigFrame(w, h) && <SweepGlint', '{w >= 160 && <SweepGlint');
     const re = /<(Glass|Card|Face|Panel)\b/g; let m;
     while ((m = re.exec(src))) {
       let i = m.index + m[0].length, dep = 0; for (; i < src.length; i++) { const ch = src[i]; if (ch === '{') dep++; else if (ch === '}') dep--; else if (ch === '>' && dep === 0 && src[i - 1] !== '=') break; }
-      const tag = src.slice(m.index, i), gm = tag.match(/\sgold=\{([^]*?)\}(?=\s|$|\/)/);
-      if (!gm || /^\s*0\s*$/.test(gm[1])) continue;
-      nTag++;
-      const line = src.slice(0, m.index).split('\n').length;
-      if (!/\sglint=\{/.test(tag)) fail('GLINT', `${file}:${line} <${m[1]}> 有重点态 gold 但没传扫光触发帧 glint（进入重点态的组件帧，登记在 src/plan/glint.ts GOLD_FN）`);
-      for (const r of tag.matchAll(/GLINT\['([^']+)'\]/g)) if (!GLINT[r[1]]) fail('GLINT', `${file}:${line} 引用了没登记的 GLINT['${r[1]}']`);
+      const tag = src.slice(m.index, i), line = src.slice(0, m.index).split('\n').length, gm = tag.match(/\sglint=\{([^]*?)\}(?=\s|$|\/)/);
+      const refs = [...tag.matchAll(/GLINT\['([^']+)'\]/g)].map((r) => r[1]);
+      for (const id of refs) { refd.add(id); if (!GLINT_TIER[id] && !GOLD_FN[id]) fail('GLINT', `${file}:${line} 引用了没登记的 GLINT['${id}']`); else if (!GLINT[id]) fail('GLINT', `${file}:${line} 小卡 ${id}（${GLINT_TIER[id]?.role ?? '未分级'}）传了扫光 glint——只有大卡能扫`); }
+      if (gm && !refs.length && gm[1].trim() !== 'glint') fail('GLINT', `${file}:${line} <${m[1]}> 传了写死的扫光 glint={${gm[1].trim()}}（扫光只能来自 GLINT['大卡组件']）`);
+      const gold = tag.match(/\sgold=\{([^]*?)\}(?=\s|$|\/)/); if (!gold || /^\s*0\s*$/.test(gold[1])) continue;
+      if (gm && refs.length) nTag++; else if (!gm) nMinorTag++;
     }
+    for (const sm of src.matchAll(/<SweepGlint\b[^\n]*/g)) { if (file.endsWith('lib/glow.tsx')) continue; const pre = src.slice(src.lastIndexOf('\n', sm.index) + 1, sm.index + sm[0].length);
+      if (!/gk\s*>=\s*0|bigFrame\(/.test(pre)) fail('GLINT', `${file}:${src.slice(0, sm.index).split('\n').length} SweepGlint 没有被 glint（gk）或 bigFrame(w, h) 守住——小卡 / 小图不许周期扫光`); }
   }
-  for (const [id, os] of Object.entries(GLINT)) os.forEach((o, k) => { if (o < 0 || o > 9000) fail('GLINT', `${id} 第 ${k + 1} 张重点卡算不出进入重点态的帧（${o}）`); });
-  let nShot = 0, nSweep = 0;
-  for (const fm of [...FILMS, ...EPISODES]) fm.shots.forEach((s, i) => {
-    const id = s.comp ?? s.plan.id, cs = GOLD_FN[id]; if (!cs) return;
-    const win = glintWindow(s.trim ?? 0, shotLen(s), s.hold?.len ?? 0, s.inTrans?.len ?? 0, fm.shots[i + 1]?.inTrans?.len ?? 0); nShot++;
-    cs.forEach((c, k) => { const r = glintCheck(c, GLINT[id][k], win); if (!r.need) return;
+  for (const id of Object.keys(GLINT)) if (!GLINT_TIER[id]?.own && !refd.has(id)) fail('GLINT', `大卡 ${id} 有重点态，但源码里没有卡片传 glint={GLINT['${id}'][k]}`);
+  for (const [id, os] of Object.entries(ONSET)) os.forEach((o, k) => { if (o < 0 || o > 9000) fail('GLINT', `${id} 第 ${k + 1} 张重点卡算不出进入重点态的帧（${o}）`); });
+  const cnt = {}; let nShot = 0, nSweep = 0, nOld = 0, nMinorShot = 0;
+  for (const fm of [...FILMS, ...EPISODES]) { const c = cnt[fm.name] = {now: 0, old: 0}; fm.shots.forEach((s, i) => {
+    const id = s.comp ?? s.plan.id, cs = GOLD_FN[id], t = GLINT_TIER[id];
+    const win = glintWindow(s.trim ?? 0, shotLen(s), s.hold?.len ?? 0, s.inTrans?.len ?? 0, fm.shots[i + 1]?.inTrans?.len ?? 0);
+    if (t?.own) { const land = s.props?.land; if (land == null || (id === TZ_ID ? false : s.props?.dir === 'expand')) return; nShot++;
+      if (land + GLINT_RULE.minLen > win.last) fail(fm.name, `第 ${i} 镜 ${id}（${t.role}）落定帧 ${land} 后放不下 ${GLINT_RULE.minLen} 帧扫光（可见窗口到 ${win.last}）`);
+      else { c.now++; if (id === TZ_ID) c.old++; } return; }
+    if (!cs) return;
+    if (!t || t.glint !== 'major') { nMinorShot++; cs.forEach((cd, k) => { const r = glintCheck(cd, ONSET[id][k], win); if (r.need && r.ok) c.old++; }); return; }
+    nShot++;
+    cs.forEach((cd, k) => { const r = glintCheck(cd, GLINT[id][k], win); if (!r.need) return;
       if (!r.ok) fail(fm.name, `第 ${i} 镜 ${id} 第 ${k + 1} 张重点卡在本镜第 ${r.seen} 帧（组件帧）进入重点态，但扫光触发帧 ${GLINT[id][k]} → ${r.at} 放不进可见窗口 ${win.first}–${win.last}（至少 ${GLINT_RULE.minLen} 帧，且触发时卡片在重点态）`);
-      else nSweep++; });
-  });
-  console.log(`✓ 重点卡扫光：源码 ${nTag} 处重点态卡片都传了触发帧；${Object.keys(GLINT).length} 个组件的进入重点态帧都算得出；样片 / 口播期 ${nShot} 个重点卡镜头共 ${nSweep} 次扫光都落在可见窗口里（${GLINT_RULE.minLen}–${GLINT_RULE.len} 帧，不配音效）`);
+      else { c.now++; c.old++; } });
+  }); nSweep += c.now; nOld += c.old; }
+  const majors = Object.entries(GLINT_TIER).filter(([, t]) => t.glint === 'major').map(([id, t]) => `${id}（${t.role}）`), minors = Object.entries(GLINT_TIER).filter(([, t]) => t.glint === 'minor').map(([id]) => id);
+  console.log(`✓ 重点卡扫光分级：大卡（单张主卡 ≥${GLINT_MAJOR.w}×${GLINT_MAJOR.h}）${majors.length} 个 ${majors.join('、')}；小卡 ${minors.length} 个一律不扫（${minors.join(' ')}）`);
+  console.log(`✓ 重点卡扫光：源码 ${nTag} 处大卡传了触发帧、${nMinorTag} 处小卡重点态不传；图片框扫光只给 ≥${GLINT_MAJOR.w}×${GLINT_MAJOR.h} 的大图；样片 / 口播期 ${nShot} 个大卡镜头共 ${nSweep} 次扫光都落在可见窗口里（${GLINT_RULE.minLen}–${GLINT_RULE.len} 帧，不配音效），${nMinorShot} 个小卡镜头 0 次；全片扫光 ${nOld} → ${nSweep} 次（${Object.entries(cnt).filter(([, c]) => c.old || c.now).map(([n, c]) => `${n} ${c.old}→${c.now}`).join('，')}）`);
 }
 // 25 图片素材无文字（src/plan/art.ts，t190u）：public/art 每个文件都登记且 hasText: false；组件引用的图片都已登记；每期下载的图片素材也要标 hasText: false
 {

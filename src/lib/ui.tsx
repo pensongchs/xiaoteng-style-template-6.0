@@ -2,6 +2,7 @@ import React from 'react';
 import {Img, staticFile} from 'remotion';
 import {C, F, GLASS, ICE_TEXT, TONE, type Tone} from '../theme';
 import {EdgeFlow, rimShadow, SweepGlint, useGlintK} from './glow';
+import {bigFrame} from '../plan/glint';
 import {GLOW} from '../plan/glow';
 /** 冰蓝银金属字：渐变字面 + 下层暗影位移，不描边不扫光。 */
 export const Metal: React.FC<{children: React.ReactNode; size: number; font?: string; style?: React.CSSProperties; spacing?: number}> = ({children, size, font = F.head, style, spacing = 2}) =>
@@ -36,7 +37,7 @@ export const Photo: React.FC<{src: string; w: number; h: number; r?: number; sty
     <Img src={staticFile(`art/${src}`)} style={{width: '100%', height: '100%', objectFit: 'cover', objectPosition: pos, filter: 'saturate(.85) contrast(1.05)'}} />
     <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,16,28,0) 45%, rgba(10,16,28,.45) 100%)'}} />
     <div style={{position: 'absolute', inset: 0, borderRadius: r, border: '1px solid rgba(214,228,255,.18)'}} />
-    {w >= 160 && <SweepGlint r={r} alpha={GLOW.photoSweep.alpha} phase={Math.round(w % 61) + 40} color="iceHi" />}
+    {bigFrame(w, h) && <SweepGlint r={r} alpha={GLOW.photoSweep.alpha} phase={Math.round(w % 61) + 40} color="iceHi" />}
   </div>;
 
 /** 渐变字（冰蓝银 / 香槟金 / 任意） */

@@ -5,7 +5,6 @@ import {En, Glass, Photo} from '../lib/ui';
 import {prog, track} from '../lib/motion';
 import {S8, S8_FLOOR, S8_LIT, S8_NODES} from '../plan/plans';
 import {C, F} from '../theme';
-import {GLINT} from '../plan/glint';
 
 const STEPS = [
   {n: 'STEP 01', cn: '定预算', img: 'bg_night.jpg'},
@@ -58,7 +57,7 @@ export const S8Timeline3D: React.FC<{steps?: string[]}> = ({steps}) => {
         {/* 卡：billboard 永远正对镜头，从色带向上生长 */}
         <div style={{position: 'absolute', left: x - CW / 2, top: S8_FLOOR - RAISE - CH, width: CW, height: CH, opacity: co * pass, filter: blur ? `blur(${blur}px)` : undefined,
           transformOrigin: '50% 100%', transform: `translateZ(${n.z}px) rotateX(${-cam.rx}deg) scaleY(${.2 + .8 * grow}) translateY(${(1 - grow) * 30}px)`}}>
-          <Glass w={CW} h={CH} r={22} gold={i === 3 ? 1 : 0} glint={GLINT['S8-Timeline3D'][0]}>
+          <Glass w={CW} h={CH} r={22} gold={i === 3 ? 1 : 0}>
             <En size={16} color={col} style={{position: 'absolute', left: 26, top: 24}}>{s.n}</En>
             <div style={{position: 'absolute', left: 24, top: 52, fontFamily: F.cn, fontWeight: 700, fontSize: 60, lineHeight: 1.1, color: C.text, letterSpacing: 3}}>{s.cn}</div>
             <Photo src={s.img} w={CW - 48} h={140} r={14} style={{left: 24, top: CH - 24 - 140}} />
