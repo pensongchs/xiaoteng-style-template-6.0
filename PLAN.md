@@ -535,7 +535,7 @@
 8. **避开宗教建筑**（老板 t186u）：`SEARCH_GUIDE` 2b + 必填标注 `religiousBuildings: false`（`BG_REQUIRED_TAGS`），plan:check 第 12 项和 fetch_bg 都校验；fetch_bg 失败时不再覆盖旧 manifest，`--reuse-raw` 换了 pick 会重新下载、并把 picks 标注合并进 manifest。
 9. **组件词表通用化**（老板 t186u）：`LEXICON` 清掉某期文案短语，改为通用语义类别触发词（数量列举 / 时间节点政策 / 表象 vs 实质 / 两类对比 / 结构转变 / 价格比较 / 条件判断 / 区域板块 / 供需 / 利弊 / 衡量标准 / 安全线）+ 通用话题词；plan:check 20 限制触发词 ≤6 字；plan-neg 用 8 句模板没见过的房产句子测类别命中。`subkeys.ts` 词典同样去掉某期词，样片词移到标注为示例的 `DEMO_KEYWORDS`。
 
-## 十九、v6.0.3-preview（老板 t188u / t189u，本地分支 `v6.0.3-preview`，未推送、未打 tag，main 仍是 v6.0.2）
+## 十九、v6.0.3（老板 t188u / t189u 起五轮预览，t197u 同意推送：main + tag v6.0.3；第五轮六个新组件被否，不在 6.0.3 里）
 
 目标：正片不再全程虚化背景、运镜更丰富顺滑、关键元素加光效；全部通用机制，规则在规划阶段由 plan:check 秒级检查（21 / 22 / 23），细则见 SKILL.md 第十六节。
 
